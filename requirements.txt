@@ -164,7 +164,7 @@ linkify-it-py==2.2.0
     # via markdown-it-py
 loguru==0.7.3
     # via fastembed
-mainsequence==9.0.49
+mainsequence==9.0.51
     # via
     #   alpaca-connectors
     #   mainsequence-metatable
@@ -220,7 +220,7 @@ more-itertools==11.1.0
     # via
     #   jaraco-classes
     #   jaraco-functools
-ms-markets==6.4.3
+ms-markets==6.5.0
     # via alpaca-connectors
 ms-tau-sdk==3.0.8
     # via alpaca-connectors

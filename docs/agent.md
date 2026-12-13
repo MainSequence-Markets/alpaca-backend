@@ -374,8 +374,8 @@ connection before relying on it.
 
 ## Current local compatibility review
 
-On 2026-12-01 the installed and locked versions are Main Sequence **9.0.49**, TAU **3.0.8**,
-MetaTables (`mainsequence-metatable`) **0.1.92** and ms-markets **6.4.3**. The entries below
+On 2026-12-13 the installed and locked versions are Main Sequence **9.0.51**, TAU **3.0.8**,
+MetaTables (`mainsequence-metatable`) **0.1.92** and ms-markets **6.5.0**. The entries below
 record how each range got there.
 
 - Since 2026-10-15 the platform's caller assertions carry only the caller's identity (`sub` and
@@ -476,11 +476,9 @@ record how each range got there.
   `>=0.1.88`:
   - **The Agent's answers.** Until 2026-11-27 every relayed model answer reached the Agent cut to
     its first chunk ([ms-tau-sdk#150](https://github.com/mainsequence-sdk/ms-tau-sdk/issues/150)).
-    The platform's `GZipMiddleware` compressed each chunk of the relay's async stream as its own
-    gzip member, and httpx decodes only the first, so a Codex turn ended as `stop` with no content
-    and zero usage. The platform fixed it
-    ([tdag-django#1307](https://github.com/Main-Sequence-Server-Side/tdag-django/issues/1307));
-    nothing in this application changes for it.
+    The platform compressed each chunk of the relay's streamed answer separately, and the client
+    decoded only the first, so a Codex turn ended as `stop` with no content and zero usage. The
+    platform fixed it; nothing in this application changes for it.
   - **TAU 3.0.6 and 3.0.7.** A session keeps its lease through a platform restart, and only a
     model's reply is logged as a model call. An application call right after a redeploy, when
     the platform answers `unavailable` with `retry_after_ms`, now waits instead of failing.
@@ -549,9 +547,24 @@ record how each range got there.
     `JobRun.abort()`, and fix `JobRun.job_run_status()`. This application calls none of them.
   - **TAU 3.0.8** lets a local Agent start without `TAU_LOCAL_PROVIDER` and `TAU_LOCAL_MODEL`.
     Hosted Agents are unaffected.
+- On 2026-12-13 the ranges moved to `ms-markets>=6.5.0` and Main Sequence `>=9.0.51`. MetaTables
+  and TAU stay. ms-markets 6.5.0 requires the same Main Sequence and MetaTables as 6.4.3:
+  - **Progress on a long request (ms-markets 6.5.0, its ADR 0068).** A caller that sends an
+    action's own request with `Accept: text/event-stream` can get an event stream instead of the
+    JSON body: zero or more `progress` events, each a whole `OperationProgress`, then one
+    `result` event carrying the ordinary body or one `error` event. `msm.api.http` gains
+    `OperationProgress`, `accepts_progress_stream`, `progress_event`, `result_event`,
+    `error_event` and `progress_stream_response` for a connector, and `iter_progress_stream`
+    and `ProgressStreamParser` for a caller. The release is additive: no route of this
+    application streams yet, and a request without the header answers as before. ADR 0068 does
+    not verify that a hosted path passes the events on as they are written; a hop that buffers
+    delivers them together at the end.
+  - **Main Sequence 9.0.50 and 9.0.51** change documentation only: secrets the platform manages
+    are no longer illustrated with a hosted database, and the guides no longer describe a Light
+    User.
 
-`pyproject.toml` keeps non-exact compatibility ranges (`mainsequence[mcp]>=9.0.49,<10`,
-`mainsequence-metatable>=0.1.92,<0.2`, `ms-tau-sdk>=3.0.8,<4`, and `ms-markets>=6.4.3` with no
+`pyproject.toml` keeps non-exact compatibility ranges (`mainsequence[mcp]>=9.0.51,<10`,
+`mainsequence-metatable>=0.1.92,<0.2`, `ms-tau-sdk>=3.0.8,<4`, and `ms-markets>=6.5.0` with no
 upper bound since [ADR 0031](adrs/0031_markets_series_are_published_not_shared.md)), while
 `uv.lock` and the exported `requirements.txt` record the resolution. On 2026-10-14 Main Sequence
 had moved from 9.0.23 to 9.0.24, which stopped scaffolding `AGENTS.md` and ships its guidance in
@@ -595,7 +608,7 @@ ms-markets 2.2.10 bundle was left unchanged. The `ms_tau_sdk` bundle was synced 
 2.0.26 on 2026-10-25. On 2026-11-27 every bundle was refreshed again: Main Sequence 9.0.43,
 TAU 3.0.5 (`ms-tau skills sync`), MetaTables 0.1.87, ms-markets 6.3.1 and the platform skills.
 On 2026-11-28 the Main Sequence 9.0.47, TAU 3.0.7 and MetaTables 0.1.88 bundles were refreshed,
-then the ms-markets bundle from 6.4.1 and the platform skills, which had not changed. On 2026-11-29 the MetaTables bundle was refreshed from 0.1.90 and the ms-markets bundle from 6.4.2. On 2026-12-01 every bundle was refreshed: Main Sequence 9.0.49, TAU 3.0.8, MetaTables 0.1.92, ms-markets 6.4.3 and the platform skills, which had not changed. Each bundle's `PINNED_FROM.txt` records its matching version. The
+then the ms-markets bundle from 6.4.1 and the platform skills, which had not changed. On 2026-11-29 the MetaTables bundle was refreshed from 0.1.90 and the ms-markets bundle from 6.4.2. On 2026-12-01 every bundle was refreshed: Main Sequence 9.0.49, TAU 3.0.8, MetaTables 0.1.92, ms-markets 6.4.3 and the platform skills, which had not changed. On 2026-12-13 the Main Sequence 9.0.51, TAU 3.0.8, MetaTables 0.1.92 and ms-markets 6.5.0 bundles and the platform skills were refreshed; only the Main Sequence bundle's access-control skill changed. Each bundle's `PINNED_FROM.txt` records its matching version. The
 repository-owned business skills remain single-copy. On 2026-10-14 `AGENTS.md` lost the retired SDK
 block and was cut to its developer rules, the operator manual moved to the
 [operator guide](operations/operator-guide.md), and `.tau/SYSTEM.md` became the runtime prompt.
@@ -657,18 +670,16 @@ failure-free direct-Message delivery.
 
 Two fresh Message tests returned `a2a_transport_outcome_ambiguous` even though the runtime later
 completed successfully. The narrower test used two read-only tool calls; owner-scoped events
-recorded a successful 110-second turn, while the backend's canonical sender has a 90-second HTTP
-read cap. This independent sender deadline is tracked in
-[backend issue #936](https://github.com/Main-Sequence-Server-Side/tdag-django/issues/936).
-TAU's earlier per-call HTTP deadline defect is already fixed in the installed 2.0.11 release; it is
+recorded a successful 110-second turn, while the platform stops waiting for a Message's answer
+after 90 seconds. That deadline is the platform's own and was reported to it. TAU's earlier per-call HTTP deadline defect is already fixed in the installed 2.0.11 release; it is
 not the same boundary. Do not replay an ambiguous Message or silently switch it to Task: this
 Agent advertises Message only.
 
 Canonical MCP repository and workflow-including deployment reads also reject otherwise valid
 REST results because their output schemas omit discovery metadata and workflow-step errors.
-[Backend issue #937](https://github.com/Main-Sequence-Server-Side/tdag-django/issues/937) records the
-reproduction and the exact rejected fields. These read failures are not evidence of a failed
-deployment. Both issues were filed after duplicate searches; no backend or TAU source was changed.
+The platform was given the reproduction and the exact rejected fields. These read failures are
+not evidence of a failed deployment. Both were reported to the platform after duplicate
+searches; no platform or TAU source was changed.
 
 The repository-owned unknown-tool error response has been hardened to omit client-supplied tool
 names, with HTTP-boundary regression coverage. This preserves the existing error code and does not

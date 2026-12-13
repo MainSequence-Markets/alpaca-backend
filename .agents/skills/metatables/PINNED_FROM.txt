@@ -3,5 +3,5 @@ library_name=mainsequence-metatable
 namespace=metatables
 pinned_version=0.1.92
 skills_path=/Users/jose/mainsequence-dev/main-sequence-workbench/projects/alpacaconnectors-945bfddd-5f1f-4541-a87a-faea3af6271f/.venv/lib/python3.13/site-packages/metatables/_client_skills
-copied_at_utc=2026-12-01T15:32:53Z
+copied_at_utc=2026-12-13T22:14:33Z
 command=metatables copy-metatables-skills
