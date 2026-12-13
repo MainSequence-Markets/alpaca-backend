@@ -50,6 +50,7 @@
   - [0029 Interpolated-Price Tables Are Named Like Every Project Table](adrs/0029_interpolated_price_tables_are_named_like_every_project_table.md)
   - [0030 Workloads Get Their Roles Through Their Branch](adrs/0030_workloads_get_their_roles_through_their_branch.md)
   - [0031 Markets Series Are Published, Not Shared](adrs/0031_markets_series_are_published_not_shared.md)
+  - [0035 Progress Events On A Long Request](adrs/0035_connector_operation_progress.md)
 - Implementation Records
   - [SDK 8 And ms-markets Migration](implementation_tasks/0001_ms_markets_storage_first_migration.md)
   - [Alpaca Account Storage](implementation_tasks/0002_alpaca_account_module.md)

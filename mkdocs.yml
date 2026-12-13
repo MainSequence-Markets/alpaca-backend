@@ -76,6 +76,7 @@ nav:
       - "0032 The Lifecycle Check Runs As An On-Demand Job": adrs/0032_the_lifecycle_check_runs_as_an_on_demand_job.md
       - "0033 An Account's Portfolios Share One Price Chain": adrs/0033_an_accounts_portfolios_share_one_price_chain.md
       - "0034 Portfolio Runs Can Run Their Updaters In Node Jobs": adrs/0034_portfolio_runs_can_run_their_updaters_in_node_jobs.md
+      - "0035 Progress Events On A Long Request": adrs/0035_connector_operation_progress.md
   - Implementation Records:
       - SDK 8 And ms-markets Migration: implementation_tasks/0001_ms_markets_storage_first_migration.md
       - Alpaca Account Storage: implementation_tasks/0002_alpaca_account_module.md
