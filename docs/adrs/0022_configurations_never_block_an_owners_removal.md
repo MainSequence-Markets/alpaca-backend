@@ -3,7 +3,7 @@
 ## Status
 
 Accepted on 2026-11-14 for
-[issue #25](https://github.com/mainsequence-projects/alpaca-connectors/issues/25), and implemented
+[issue #25](https://github.com/MainSequence-Markets/alpaca-connectors/issues/25), and implemented
 by the same change. The owner chose this fix on 2026-11-14 over the issue's proposal of one
 registration per account and owner (see [Alternatives](#alternatives-considered)).
 

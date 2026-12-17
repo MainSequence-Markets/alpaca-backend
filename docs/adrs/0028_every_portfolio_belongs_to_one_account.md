@@ -232,7 +232,7 @@ flowchart BT
   configure (ADR 0022) (owner, amended 2026-11-18).
 - `RESTRICT`, not `CASCADE`: a cascade would delete this connector's rows inside ms-markets'
   account delete without retiring the `Portfolio` (the state of
-  [issue #33](https://github.com/mainsequence-projects/alpaca-connectors/issues/33)) and without
+  [issue #33](https://github.com/MainSequence-Markets/alpaca-connectors/issues/33)) and without
   decision 8's refusal. With `RESTRICT`, ms-markets refuses an account delete from any caller,
   Command Center included, until this connector has ended the account's portfolios.
 

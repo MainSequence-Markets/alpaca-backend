@@ -3,7 +3,7 @@
 ## Status
 
 Accepted on 2026-11-07 at the owner's request to implement it, for
-[issue #9](https://github.com/mainsequence-projects/alpaca-connectors/issues/9); that request
+[issue #9](https://github.com/MainSequence-Markets/alpaca-connectors/issues/9); that request
 approved the names under [Names](#names). Implemented in the connector the same day; the hosted
 review of section 8 runs once revision `0022` has been applied in each Environment. The owner
 decided three points on 2026-11-07:

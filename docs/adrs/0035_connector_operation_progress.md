@@ -27,7 +27,7 @@ them should see what is happening:
   with its own bars configuration and, when the request asks, starts the first run. A first run
   that does not start does not fail the create: `run` and `run_error` say why. It records no
   operation. A `key` makes it repeatable
-  ([issue #43](https://github.com/mainsequence-projects/alpaca-connectors/issues/43)).
+  ([issue #43](https://github.com/MainSequence-Markets/alpaca-connectors/issues/43)).
 
 Today the caller of either sees nothing until the answer arrives.
 
@@ -94,7 +94,7 @@ HTTP error ends the stream with an `error` event built by `error_event`, which s
 `api_http_error` exactly as the JSON path does: the same status and `detail`, ADR 0020's
 `dependency_starting` included. For account sync only a failure to record the operation can do
 that. A create that fails deletes everything it stored, as today
-([issue #37](https://github.com/mainsequence-projects/alpaca-connectors/issues/37)).
+([issue #37](https://github.com/MainSequence-Markets/alpaca-connectors/issues/37)).
 
 ### 4. The work does not depend on the connection
 

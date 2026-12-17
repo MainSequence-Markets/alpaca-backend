@@ -3,13 +3,13 @@
 ## Status
 
 Accepted and implemented on 2026-11-22, on ms-markets 5.0.0, the release that resolves
-[MainSequenceMarkets#95](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/95).
+[MainSequenceMarkets#95](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/95).
 Proposed on 2026-11-19. ms-markets decided how a producer names the table differently from what
 this ADR first proposed; decision 2 records what it decided (see [History](#history)).
 
 It was released on 2026-11-23 on ms-markets 5.2.0, which fixes
-[MainSequenceMarkets#118](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/118)
-and [#119](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/119) (see
+[MainSequenceMarkets#118](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/118)
+and [#119](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/119) (see
 [Rollout](#rollout)).
 
 It amends the interpolated-price parts of
@@ -86,13 +86,13 @@ InterpolatedPrices storage is not migrated", and the command that would have cre
    the first run interpolates from the updater's start, 2017-07-20, which is before the first
    bar this application stores (2018-01-02).
 2. **Pushed only on ms-markets 5.2.0, which fixes
-   [#118](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/118).** Before it, in
+   [#118](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/118).** Before it, in
    a shared rebalance-state table, a new portfolio took another portfolio's progress as its own and
    recorded nothing, or a cut history. Fixing this table without it would have turned a failing
    Job into silently wrong portfolios. The lifecycle check's portfolio Job stage runs three
    portfolios on the shared tables to catch it
    ([Development Workflow](../operations/development.md)). 5.2.0 also fixes
-   [#119](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/119), the same
+   [#119](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/119), the same
    defect for the calendar events of a second calendar.
 3. **Drop later.** A later revision drops the four orphaned tables, `…__t_0e9255594b348d8c` and
    `…__t_43b7a7a637ae4df3` of revisions 0011 (`ms_markets__…`) and 0021 (`alpaca_connectors__…`),

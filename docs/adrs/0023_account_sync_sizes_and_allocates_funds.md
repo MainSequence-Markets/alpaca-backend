@@ -14,7 +14,7 @@ exposure, and the connector sizes it at every sync.
 The decision marked (owner) was made by the owner on 2026-11-15.
 
 Amended on 2026-11-26 for
-[issue #48](https://github.com/mainsequence-projects/alpaca-connectors/issues/48): a target whose
+[issue #48](https://github.com/MainSequence-Markets/alpaca-connectors/issues/48): a target whose
 portfolios without weights only wait for their first rebalance does not fail the sync. The sync
 succeeds with `size_targets` and `allocate_funds` skipped, and its result's `allocation_deferred`
 names them under the code `portfolio_rebalance_pending`, each with `portfolio_uid`,

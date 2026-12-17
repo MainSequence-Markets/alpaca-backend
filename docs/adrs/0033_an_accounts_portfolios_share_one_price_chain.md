@@ -5,7 +5,7 @@
 Proposed on 2026-11-26, from the owner's design in the session that moved this application to
 ms-markets 6.2.0. Revised the same day for ms-markets 6.2.1, whose `InterpolatedPrices` takes its
 assets from its source updater
-([MainSequenceMarkets#145](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/145)):
+([MainSequenceMarkets#145](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/145)):
 an account needs no asset category, and nothing is migrated. Implemented on 2026-11-26:
 `AccountStockBars` in `alpaca_connectors.market_data.account_bars`, its scope in
 `portfolios/bars_scope.py` (`resolve_account_bars_scope`), the chain in
@@ -72,7 +72,7 @@ Each portfolio builds its own chain of updaters. MetaTables joins the graphs of 
   `AssetIndexedUpdater` narrows the table's update statistics to its own `get_asset_list()`, and an
   asset the table does not hold yet starts at its offset start. 6.2.1 does it through MetaTables'
   public hook `prepare_update_statistics`
-  ([MainSequenceMarkets#144](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/144));
+  ([MainSequenceMarkets#144](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/144));
   6.2.0 did the same through a private method. `InterpolatedPrices` is an `AssetIndexedUpdater`, so
   its statistics are its source's assets'.
 
