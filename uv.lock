@@ -51,11 +51,11 @@ requires-dist = [
     { name = "empyrical-reloaded", specifier = ">=0.5.12" },
     { name = "fastapi", specifier = ">=0.135.3" },
     { name = "httpx", specifier = ">=0.28.1" },
-    { name = "mainsequence", extras = ["mcp"], specifier = ">=9.0.51,<10" },
-    { name = "mainsequence-metatable", specifier = ">=0.1.92,<0.2" },
+    { name = "mainsequence", extras = ["mcp"], specifier = ">=9.0.53,<10" },
+    { name = "mainsequence-metatable", specifier = ">=0.1.93,<0.2" },
     { name = "mkdocs", specifier = ">=1.6.1" },
     { name = "mkdocs-material", specifier = ">=9.7.6" },
-    { name = "ms-markets", specifier = ">=6.5.0" },
+    { name = "ms-markets", specifier = ">=6.6.0" },
     { name = "ms-tau-sdk", specifier = ">=3.0.8,<4" },
     { name = "uvicorn", specifier = ">=0.52.4,<0.53" },
 ]
@@ -504,8 +504,8 @@ name = "httpcore2"
 version = "2.13.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "h11", marker = "sys_platform != 'emscripten'" },
-    { name = "truststore", marker = "sys_platform != 'emscripten'" },
+    { name = "h11" },
+    { name = "truststore" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/cb/f3/1db7aa2bc2524062192bb0e0323969492d1883152a232fe36eea65f4e35c/httpcore2-2.13.1.tar.gz", hash = "sha256:e0aa977abe17e69a3b820a24542a6fa88702676d83880b8d194dcd18408e5103", size = 68071, upload-time = "2026-09-23T07:47:22.372Z" }
 wheels = [
@@ -741,7 +741,7 @@ wheels = [
 
 [[package]]
 name = "mainsequence"
-version = "9.0.51"
+version = "9.0.53"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cachetools" },
@@ -764,9 +764,9 @@ dependencies = [
     { name = "typer" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c1/10/53fc0892617b659824ec0c7d24b2e212595a17b69d00190e6cdd350c1252/mainsequence-9.0.51.tar.gz", hash = "sha256:7b26615f0846849aa94bbff377e3211e4104d889d88dfa6524314714489f5908", size = 458545, upload-time = "2026-12-06T11:08:38.806Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7d/0e/b97c72d964fe1eadde07e4a85b0b5978fd6052953bc2044af9dc31add6c6/mainsequence-9.0.53.tar.gz", hash = "sha256:53c8175680855839adf532c2a551f58cd8db785c14c2df8000ac8de836b16304", size = 465502, upload-time = "2026-12-19T11:50:46.744Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0b/38/f1e1a2448aa531c0f9756994cc8b65f93a7e09f7583ed0a4ae342b2427b6/mainsequence-9.0.51-py3-none-any.whl", hash = "sha256:1b3ab94571e562890fd394764915cb28a796c353ae02d4e39cec60ee00356718", size = 359014, upload-time = "2026-12-06T11:08:37.335Z" },
+    { url = "https://files.pythonhosted.org/packages/cb/cf/0fdb5f775f5423c6050bcfec69b19327b0d10a315b40f9edbed81931b811/mainsequence-9.0.53-py3-none-any.whl", hash = "sha256:a8a175188faa06daed4fd6616b3e72b1d84326e86c0c7dda6e4f8660f4a26edf", size = 363946, upload-time = "2026-12-19T11:50:44.757Z" },
 ]
 
 [package.optional-dependencies]
@@ -776,7 +776,7 @@ mcp = [
 
 [[package]]
 name = "mainsequence-metatable"
-version = "0.1.92"
+version = "0.1.93"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -809,9 +809,9 @@ dependencies = [
     { name = "urllib3" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/65/03/793ef5ac512a01c2e65372d5bec9d04944a1974268dc7c769569151b99cd/mainsequence_metatable-0.1.92.tar.gz", hash = "sha256:ce38c3ac3fe9473e7ea245c48e5320b629eb6cd7cfc37d6cd5d3b45ae5990a1c", size = 1625768, upload-time = "2026-12-01T15:16:00.423Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fc/db/6fbb8bb0bc67d9d59d9aed2ac2c2e7e9649387ac38fb17e5e2f1dc7751ae/mainsequence_metatable-0.1.93.tar.gz", hash = "sha256:c1ec5cad4503fd6c0b8607ba8d0534a9ebe41bd392b85fe99b4801760387dfe0", size = 1637421, upload-time = "2026-12-20T13:48:22.829Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5d/9c/5eedf5cfb9fd0486e7ff65fc60801ab6fa1c7ab8c82e20a87c0d10e5b399/mainsequence_metatable-0.1.92-py3-none-any.whl", hash = "sha256:3b3c14046acc12cedaf1297c531a2e88999021fcb711bee7b3796aed4e79dd80", size = 794206, upload-time = "2026-12-01T15:15:58.387Z" },
+    { url = "https://files.pythonhosted.org/packages/1a/ad/72913097eddbe273893f5ecede2aa12deb20244cdf512a1eacc773b9e694/mainsequence_metatable-0.1.93-py3-none-any.whl", hash = "sha256:a1d4f609d7e6f5c5b647f86a2edb05923c3aa932c195f1cf44e29c4f628f5753", size = 800171, upload-time = "2026-12-20T13:48:21.085Z" },
 ]
 
 [[package]]
@@ -1061,7 +1061,7 @@ wheels = [
 
 [[package]]
 name = "ms-markets"
-version = "6.5.0"
+version = "6.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -1080,11 +1080,10 @@ dependencies = [
     { name = "quantlib" },
     { name = "requests" },
     { name = "sqlalchemy" },
-    { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/bf/15/07e88d9f3c83fc9232e9ab5a088070b994336029d2fa66fd78e325806a17/ms_markets-6.5.0.tar.gz", hash = "sha256:42aa225eba1f1bef3f4957f8124c547815526b3b32319fb43f1d3fca5597238c", size = 3349040, upload-time = "2026-12-13T22:14:00.921Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a7/82/bc7d5a5bfa1fa28e875d42fdae3ba7242cf229c3b62ff4ca031f5bb4e607/ms_markets-6.6.0.tar.gz", hash = "sha256:a803a35559455bb5d550d5580c8d3aaab3c520931f2971749b8713cc3bc89168", size = 3160572, upload-time = "2026-12-20T17:22:53.468Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bc/2c/69ea62329475703ececf26441ef8228b7a688d5ec95d7d057b0bc9dd5b31/ms_markets-6.5.0-py3-none-any.whl", hash = "sha256:cfc5df804b19df657654267690409f66dac2c9526ec0c200dc4a68ae35d3e90d", size = 1063272, upload-time = "2026-12-13T22:13:58.632Z" },
+    { url = "https://files.pythonhosted.org/packages/6b/6e/83dcf7582c61fd10bb3b24027e9ab9d171a0dc0446c5e6522cefd1ae3bb2/ms_markets-6.6.0-py3-none-any.whl", hash = "sha256:b46b9facc36460034257f34b1a6e5f34e6bfdc7c5e0fac468766c0b4ad8ba24a", size = 1062837, upload-time = "2026-12-20T17:22:51.984Z" },
 ]
 
 [[package]]
@@ -1939,8 +1938,8 @@ name = "secretstorage"
 version = "3.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cryptography", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
-    { name = "jeepney", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
+    { name = "cryptography" },
+    { name = "jeepney" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/1c/03/e834bcd866f2f8a49a85eaff47340affa3bfa391ee9912a952a1faa68c7b/secretstorage-3.5.0.tar.gz", hash = "sha256:f04b8e4689cbce351744d5537bf6b1329c6fc68f91fa666f60a380edddcd11be", size = 19884, upload-time = "2025-11-23T19:02:53.191Z" }
 wheels = [

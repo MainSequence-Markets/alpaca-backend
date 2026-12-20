@@ -82,7 +82,7 @@ The deployment workflow's migration Job applies revisions `0019` (account listin
 `0020` (the time-series instances, registered in `alpaca-connectors`) and `0021` (the namespaced
 interpolated-price tables); the API and the Agent deploy after it; the Jobs take the new image and
 their schema gate waits until the Markets API reports the installed ms-markets release (3.0.2) or later. The workflow
-grants every resource that calls Markets `reader` on the `MainSequenceMarkets` branch.
+grants every resource that calls Markets `reader` on the `ms-markets-backend` branch.
 
 ## 4. Interpolated-Price Tables
 
@@ -98,7 +98,7 @@ Since [ADR 0031](../adrs/0031_markets_series_are_published_not_shared.md) this a
 publishes signal weights, portfolio weights and portfolio values to Markets with the ms-markets
 recipes, and reads them back from Markets; Markets reads no table of it. No table is in a second
 namespace, nothing is registered in the Markets dataset catalog, and no person grants Markets
-anything: a new Environment needs only the `reader` on the `MainSequenceMarkets` branch that the
+anything: a new Environment needs only the `reader` on the `ms-markets-backend` branch that the
 workflow declares (step 3). Never grant Markets a role on a table or namespace of this application.
 
 An Environment that runs the release before ADR 0031 moves to it with ADR 0031's

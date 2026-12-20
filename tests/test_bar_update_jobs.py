@@ -352,7 +352,7 @@ def test_workflow_declares_the_bars_dispatcher_beside_the_bars_job() -> None:
     assert dispatcher["access"] == {
         "branches": [
             {"repository": "MetaTables", "policy": "reader"},
-            {"repository": "MainSequenceMarkets", "policy": "reader"},
+            {"repository": "ms-markets-backend", "policy": "reader"},
         ],
         "resources": [{"key": "alpaca-bars-update", "policy": "runner"}],
     }

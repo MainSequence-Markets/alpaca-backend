@@ -811,7 +811,7 @@ def test_workflow_declares_one_job_and_one_dispatcher_per_kind_outside_the_steps
     # Every Job reads MetaTables and reaches Markets through the Markets API (ms-markets ADR 0047).
     metatables = [
         {"repository": "MetaTables", "policy": "reader"},
-        {"repository": "MainSequenceMarkets", "policy": "reader"},
+        {"repository": "ms-markets-backend", "policy": "reader"},
     ]
     api_entries = resources["alpaca"]["access"]["resources"]
 

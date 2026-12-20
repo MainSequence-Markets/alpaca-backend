@@ -246,8 +246,8 @@ CalendarSessionRule.create(
 A stored calendar holds what the library knew when it was written. A release
 that upgrades `pandas-market-calendars` changes no stored calendar.
 
-`jobs/resync_calendars.py` in the Markets deployment writes calendars again. A
-person runs it:
+`jobs/resync_calendars.py` in the Markets API project (`ms-markets-backend`) writes
+calendars again. A person runs it:
 
 ```text
 resync_calendars.py --dry-run           report what would change, write nothing
@@ -262,7 +262,8 @@ resync_calendars.py NYSE CustomNYSE     these calendars
   portfolios on that calendar.
 - Its workload User needs `data_writer` on `mainsequence.markets`.
 
-`docs/releasing.md`, "Calendar re-sync Job", has the commands for a deployment.
+The Markets API project's `docs/deployment.md` (`ms-markets-backend`), "Calendar re-sync
+Job", has the commands for a deployment.
 
 ## Markets API Routes
 
@@ -358,8 +359,8 @@ In ms-markets:
 
 ```bash
 .venv/bin/pytest tests/msm/services/calendars tests/msm/api/calendars tests/msm/models/calendars -q
-.venv/bin/pytest tests/msm_migrations/test_calendar_rules_migration.py tests/msm/maintenance/test_resync_calendars_job.py -q
-.venv/bin/pytest tests/apps/v1/test_calendars.py tests/msm_portfolios/services/test_calendars.py -q
+.venv/bin/pytest tests/msm_migrations/test_calendar_rules_migration.py -q
+.venv/bin/pytest tests/msm_portfolios/services/test_calendars.py -q
 ```
 
 In a project that uses ms-markets, check that:

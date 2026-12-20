@@ -91,9 +91,15 @@ def test_the_markets_release_is_read_from_the_markets_api_health_route() -> None
     from alpaca_connectors.migrations.schema_gate import markets_api_version
 
     client = MagicMock()
-    client.request.return_value = {"status": "ok", "service": "markets", "version": "3.0.0"}
+    # ms-markets-backend's own version is `version`; the ms-markets release is apart.
+    client.request.return_value = {
+        "status": "ok",
+        "service": "apps/v1",
+        "version": "1.1.1",
+        "ms_markets_version": "6.6.1",
+    }
     with patch("alpaca_connectors.dependencies.markets_client", return_value=client) as found:
-        assert markets_api_version() == "3.0.0"
+        assert markets_api_version() == "6.6.1"
 
     # A Job waits out a Markets API that is waking (ADR 0020, decision 5).
     found.assert_called_once_with(discovery_timeout=JOB_WAKE_SECONDS)

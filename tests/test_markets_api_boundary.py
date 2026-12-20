@@ -512,7 +512,7 @@ def test_every_workload_that_calls_markets_can_find_the_markets_api() -> None:
     import yaml
 
     workflows = Path(__file__).resolve().parents[1] / ".mainsequence" / "workflows"
-    markets = {"repository": "MainSequenceMarkets", "policy": "reader"}
+    markets = {"repository": "ms-markets-backend", "policy": "reader"}
     declared = {}
     for path in sorted(workflows.glob("*.yaml")):
         for resource in yaml.safe_load(path.read_text())["resources"]:

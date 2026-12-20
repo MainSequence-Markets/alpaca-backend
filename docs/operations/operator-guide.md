@@ -155,7 +155,7 @@ instructions are `.tau/SYSTEM.md`; its tools and skills are described in
   no role on any of its tables
   ([ADR 0031](../adrs/0031_markets_series_are_published_not_shared.md));
   no workload holds a role on `mainsequence.markets`: Markets registries go through the Markets
-  API, which a workload's workflow grant on the `MainSequenceMarkets` branch lets it reach and
+  API, which a workload's workflow grant on the `ms-markets-backend` branch lets it reach and
   write through ([Markets API Access](jobs.md#markets-api-access); moving an existing
   Environment: [runbook](markets-api-boundary.md)). Every workflow resource that uses MetaTables
   declares `access.branches: [{repository: MetaTables, policy: reader}]`; the `harness_agent` uses

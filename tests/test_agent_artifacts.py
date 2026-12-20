@@ -237,7 +237,7 @@ class AgentArtifactsTests(unittest.TestCase):
                 "branches": [
                     {"repository": "MetaTables", "policy": "reader"},
                     # Markets registries go through the Markets API (ms-markets ADR 0047).
-                    {"repository": "MainSequenceMarkets", "policy": "reader"},
+                    {"repository": "ms-markets-backend", "policy": "reader"},
                 ],
                 "resources": [
                     {"key": "alpaca-connectors-agent", "policy": "user"},
