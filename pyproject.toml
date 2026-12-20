@@ -11,9 +11,9 @@ license-files = ["LICENSE"]
 requires-python = ">=3.13,<3.14"
 dependencies = [
     # Keep compatible ranges here and let uv.lock capture the reproducible environment.
-    "ms-markets>=6.5.0",
-    "mainsequence[mcp]>=9.0.51,<10",
-    "mainsequence-metatable>=0.1.92,<0.2",
+    "ms-markets>=6.6.0",
+    "mainsequence[mcp]>=9.0.53,<10",
+    "mainsequence-metatable>=0.1.93,<0.2",
     # 0.45.0 is the first release whose asset model knows the TXSE exchange.
     "alpaca-py>=0.45.0",
     "mkdocs>=1.6.1",

@@ -11,8 +11,8 @@ Applied revisions are read from this application's Alembic version MetaTable wit
 governed SELECT, so the gate needs read access only and never takes the migration lock. The
 ms-markets schema belongs to the Markets deployment, whose version table this application cannot
 read (it holds no role on ``mainsequence.markets``, ms-markets ADR 0047): the gate instead waits
-until the Markets API reports, on its ``/health`` route, at least the ms-markets release this image
-runs. The Markets deployment rolls its API out only after its ``migrate-markets`` Job applied that
+until the Markets API reports, as ``ms_markets_version`` on its ``/health`` route, at least the
+ms-markets release this image runs (its ``version`` is the API's own, ms-markets ADR 0069). The Markets deployment rolls its API out only after its ``migrate-markets`` Job applied that
 release's revisions.
 
 The gate is a scheduled run's first call to the Markets and MetaTables APIs, which scale to zero.
@@ -139,14 +139,16 @@ def _is_behind(script: Any, applied: tuple[str, ...], code_head: str) -> bool:
 def markets_api_version(*, discovery_timeout: float = JOB_WAKE_SECONDS) -> str:
     """The ms-markets release the Environment's Markets API reports on ``GET /health``.
 
+    ``ms-markets-backend`` reports it as ``ms_markets_version``; ``version`` is the API's own.
+
     Finding the Markets API wakes it; this waits up to ``discovery_timeout`` while it does.
     """
     from alpaca_connectors.dependencies import markets_client
 
     health = markets_client(discovery_timeout=discovery_timeout).request("GET", "/health")
-    version = str((health or {}).get("version") or "").strip()
+    version = str((health or {}).get("ms_markets_version") or "").strip()
     if not version:
-        raise RuntimeError("The Markets API health response carries no version.")
+        raise RuntimeError("The Markets API health response carries no ms_markets_version.")
     return version
 
 

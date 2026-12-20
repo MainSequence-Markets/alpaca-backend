@@ -30,7 +30,7 @@ def use_markets_api() -> Any:
     The Markets API is found in the caller's Environment on the first row call, or from the API's
     startup (``MarketsApiBackend``, ADR 0020), so a process that never touches a Markets registry
     never needs to see it. The workflow grants every resource that does ``reader`` on the
-    ``MainSequenceMarkets`` branch; ``MARKETS_API_URL`` selects a local Markets API. Returns the
+    ``ms-markets-backend`` branch; ``MARKETS_API_URL`` selects a local Markets API. Returns the
     process's remote backend.
     """
     from msm.api.remote import active_remote_backend, use_remote_backend

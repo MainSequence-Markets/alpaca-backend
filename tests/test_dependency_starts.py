@@ -369,7 +369,7 @@ def test_the_schema_gate_waits_out_both_releases_for_a_job(monkeypatch) -> None:
     def markets_client(*, discovery_timeout: float):
         markets_waits.append(discovery_timeout)
         version = schema_gate.required_markets_version()
-        return SimpleNamespace(request=lambda method, path: {"version": version})
+        return SimpleNamespace(request=lambda method, path: {"ms_markets_version": version})
 
     def read_applied(migration) -> tuple[str, ...]:
         metatables_waits.append(endpoint.discovery_budget())

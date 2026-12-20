@@ -433,7 +433,7 @@ with no schedule and is no step of the execution graph, so a push never runs it.
 | Access | Why |
 | --- | --- |
 | `user` on `alpaca` | It calls this branch's API as its own workload, as any caller does |
-| `reader` on the MetaTables and MainSequenceMarkets branches | It reaches Markets through the Markets API, as every Job does |
+| `reader` on the MetaTables and ms-markets-backend branches | It reaches Markets through the Markets API, as every Job does |
 | `value_reader` on `ALPACA_PAPER_API_KEY` and `ALPACA_PAPER_SECRET_KEY` | The paper account's keys, sent only to the account create route and to Alpaca |
 
 It holds no `runner`: the API starts stage 10's portfolio Job runs. How to run it and read its
@@ -471,7 +471,7 @@ In each Environment where the project runs:
 
 1. ms-markets must already be deployed and migrated there by its own deployment, which owns the
    `mainsequence.markets` schema, and its Markets API must serve the release this image runs
-   (the Jobs' schema gate checks its `/health`). The project's revisions reference its tables by
+   (the Jobs' schema gate checks `ms_markets_version` on its `/health`). The project's revisions reference its tables by
    physical name.
 2. The migration Job gives every workload of this repository's branch `editor` on
    `alpaca-connectors`
@@ -508,7 +508,7 @@ calls, `AccountHoldingsSnapshots`, `AssetSnapshots` and the ms-markets recipes t
 read signal weights, portfolio weights and portfolio values (ADR 0031). In each Environment
 the workflows grant every resource that calls Markets (the API, the portfolio Job and its
 dispatcher, and the bars Job and its dispatcher) `reader` on the
-`MainSequenceMarkets` branch, which lets them find the Markets API and write through it; the
+`ms-markets-backend` branch, which lets them find the Markets API and write through it; the
 migration Job and the Agent do not call it.
 
 `MARKETS_API_URL` (with `MARKETS_API_TOKEN`) points a local process at a local Markets API.

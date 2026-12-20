@@ -7,6 +7,14 @@ to this application. Requires ms-markets 3.0. Implementation status: implemented
 connector; each Environment that ran an earlier release follows the
 [Markets API Boundary Runbook](../operations/markets-api-boundary.md) once.
 
+Amended on 2026-12-20: the Markets API moved to the platform repository `ms-markets-backend`
+(ms-markets ADR 0069), and no `MainSequenceMarkets` repository exists on the platform any more.
+Every resource that calls Markets declares `reader` on the `ms-markets-backend` branch, and
+ms-markets 6.6.0 and later find the Markets API there. Earlier ADRs that name the
+`MainSequenceMarkets` branch mean this one. That API's `/health` reports its own version as
+`version` and the ms-markets release as `ms_markets_version`, which the schema gate of decision 7
+reads.
+
 ## Context
 
 The connector used ms-markets as a library against the Markets tables: it compiled SQL on
@@ -59,7 +67,7 @@ finds provider time series through its dataset catalog.
 ## Consequences
 
 - No workload holds a role on `mainsequence.markets`; every resource that calls Markets declares
-  `reader` on the `MainSequenceMarkets` branch, which lets it reach the Markets API and write
+  `reader` on the `ms-markets-backend` branch, which lets it reach the Markets API and write
   through it.
 - Listing every holdings row of an account reads all its snapshots through the API (50 per call)
   because Markets offers no paged read of holdings rows across sets; universe member counts read

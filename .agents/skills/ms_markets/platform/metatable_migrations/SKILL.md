@@ -1,6 +1,6 @@
 ---
 name: mainsequence-markets-metatable-migrations
-description: Use this skill when an ms-markets project extension needs MetaTables-managed migration wiring, or when a workload needs MetaTables roles on the `mainsequence.markets` namespace. MetaTable migrations are handled by the metatables client (mainsequence-metatable); this skill covers project table/spec refresh through after_register_metatables and the roles that the ms-markets deployment and consuming projects need.
+description: Use this skill when an ms-markets project extension needs MetaTables-managed migration wiring, or when a workload needs MetaTables roles on the `mainsequence.markets` namespace. MetaTable migrations are handled by the metatables client (mainsequence-metatable); this skill covers project table/spec refresh through after_register_metatables and the roles that the Markets API deployment and consuming projects need.
 ---
 
 # Main Sequence Markets MetaTable Migration Extensions
@@ -64,7 +64,7 @@ local runtime.
 
 Hosted runtimes are migrated only by the deployment workflow's migration Job,
 as `.agents/skills/metatables/metatables-migrations/SKILL.md` describes. The
-ms-markets schema is migrated only by the ms-markets deployment's
+ms-markets schema is migrated only by the Markets API deployment's
 `migrate-markets` Job. A project that installs ms-markets to read or write its
 tables does not apply `msm_migrations:migration`; its own migration Job applies
 only its own providers. Do not migrate at application startup.
@@ -85,32 +85,37 @@ MetaTables role from a workflow entry. The workflow's
 `access.branches: [{repository: MetaTables, policy: reader}]` only lets them find the
 Environment's MetaTables API.
 
-In each Environment, the ms-markets deployment's principals hold these roles on
+In each Environment, the Markets API deployment's principals hold these roles on
 `mainsequence.markets`:
 
 | Principal | Role |
 | --- | --- |
-| `migrate-markets` (migration Job) | `editor` |
-| `markets-api` (FastAPI release) | `data_writer` |
+| the Markets API project's branch: `migrate-markets`, `markets-api`, `resync-calendars` | `editor`, declared by the migration |
 | a person, or a Team of people only | `owner` |
 
 Where `mainsequence.markets` predates roles, an Organization admin granted its first
-owner once, and its owners grant every other role. In an Environment where it does
-not exist yet, the first `migrate-markets` run creates it and gets `editor`; the
-people who manage that Job then grant the API `data_writer` and an owner. Nobody
-creates the namespace before the push.
+owner once, and an owner grants the Markets API project's branch `editor` once before
+its first rollout; owners grant every other role. In an Environment where it does
+not exist yet, the first `migrate-markets` run creates it, gets `editor` and declares
+`editor` for every workload of the Markets branch; the people who manage that Job then
+grant an owner. Nobody creates the namespace before the push.
 
 A workload without a role can't see the tables: `msm.start_engine` then fails at
 startup because they look unregistered, so that workload's rollout fails and only
 the next push deploys it.
 
-A project that installs ms-markets and uses these tables asks an owner of
-`mainsequence.markets` for the smallest role each of its workloads needs, in each
-Environment. Ask before the project's push when the workload already exists. A
-workload the push creates gets its role right after it, and the next push deploys
-it if it attaches the tables at startup.
+**Teams are for people, branches are for workloads.** This is the MetaTables rule for
+every role below. A project that installs ms-markets and uses these tables asks an
+owner of `mainsequence.markets` to grant the project's **code repository branch** the
+role its workloads need, once in each Environment:
+`grant_role(<branch_uid>, "<role>", principal_kind="branch")`. Every Job, release and
+Agent of that branch then holds it, also after the platform recreates or renames one.
+A branch holds one role per namespace or table, so ask for the strongest one its
+workloads need. Never ask for a grant to a workload User, and never add a workload
+User to a Team to give it a role: a recreated workload gets a new User and loses both.
+Ask before the project's first push; a branch can be granted before its workloads exist.
 
-| Consumer workload | Role on `mainsequence.markets` |
+| Consumer workload | Role its branch needs on `mainsequence.markets` |
 | --- | --- |
 | Migration Job that registers its own tables in `mainsequence.markets` | `editor` on the namespace |
 | Updater producer that writes an ms-markets table | table `editor` on each output table, plus `data_viewer` on the namespace for its inputs |
@@ -136,10 +141,10 @@ Refusals name what is missing:
 
 - `namespace_access_required` (403) when a migration Job registers into
   `mainsequence.markets`: the Job's workload User (`caller_user_uid`) lacks
-  `tables.create` there, for example after the platform recreated the Job. An owner
-  grants it `editor`, then the Job runs again.
+  `tables.create` there. An owner grants the Job's branch `editor`, then the Job runs
+  again.
 - `table_not_editable`: the caller lacks `tables.update` on an existing table. An
-  owner of the table or of the namespace grants `editor`.
+  owner of the table or of the namespace grants the caller's branch `editor`.
 - A refused row read or write in a running workload: it lacks `data_viewer` or
   `data_writer`. Its requests succeed from the next one after the grant, with no
   redeployment.
@@ -148,7 +153,8 @@ Do not work around a refusal by changing revisions, table definitions or physica
 names, by putting grants in a Job or in application code, or by running the Job as an
 Organization admin. Check the Job run logs, then ask an owner of
 `mainsequence.markets` for the role. "MetaTables access in each Environment" in the
-ms-markets `docs/releasing.md` lists the grants for its own deployment.
+The Markets API project's `docs/deployment.md` (`ms-markets-backend`) lists the grants
+for the Markets deployment.
 
 ## Expected Project Pattern
 

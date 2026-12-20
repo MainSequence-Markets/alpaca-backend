@@ -14,7 +14,7 @@ resources:
   # which the project configuration finds and returns to the site (site_agent.py).
   # Every MetaTable is read through the MetaTables API on the MetaTables repository's branch.
   # Markets registries, holdings and asset snapshots are reached through the Markets API
-  # (ms-markets ADR 0047), found with `reader` on the MainSequenceMarkets branch; the API holds no
+  # (ms-markets ADR 0047), found with `reader` on the ms-markets-backend branch; the API holds no
   # role on `mainsequence.markets`. Every resource below that calls Markets declares the same.
   # The order-execution routes (ADR 0016) are for applications in other repositories, such as the
   # Hunch release: each declares `user` on this release from its own workflow
@@ -28,7 +28,7 @@ resources:
     branches:
     - repository: MetaTables
       policy: reader
-    - repository: MainSequenceMarkets
+    - repository: ms-markets-backend
       policy: reader
     resources:
     - key: alpaca-connectors-agent
@@ -136,7 +136,7 @@ resources:
     branches:
     - repository: MetaTables
       policy: reader
-    - repository: MainSequenceMarkets
+    - repository: ms-markets-backend
       policy: reader
     secrets:
     - name: ALPACA_CONNECTORS_DATA_KEY
@@ -167,7 +167,7 @@ resources:
     branches:
     - repository: MetaTables
       policy: reader
-    - repository: MainSequenceMarkets
+    - repository: ms-markets-backend
       policy: reader
     resources:
     - key: alpaca-portfolio

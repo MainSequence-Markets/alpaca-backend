@@ -164,12 +164,12 @@ linkify-it-py==2.2.0
     # via markdown-it-py
 loguru==0.7.3
     # via fastembed
-mainsequence==9.0.51
+mainsequence==9.0.53
     # via
     #   alpaca-connectors
     #   mainsequence-metatable
     #   ms-markets
-mainsequence-metatable==0.1.92
+mainsequence-metatable==0.1.93
     # via
     #   alpaca-connectors
     #   ms-markets
@@ -220,7 +220,7 @@ more-itertools==11.1.0
     # via
     #   jaraco-classes
     #   jaraco-functools
-ms-markets==6.5.0
+ms-markets==6.6.0
     # via alpaca-connectors
 ms-tau-sdk==3.0.8
     # via alpaca-connectors
@@ -525,7 +525,6 @@ uvicorn==0.52.4
     #   alpaca-connectors
     #   mainsequence-metatable
     #   mcp
-    #   ms-markets
     #   ms-tau-sdk
 uvloop==0.23.0 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'
     # via uvicorn

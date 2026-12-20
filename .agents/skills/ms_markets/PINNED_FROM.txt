@@ -1,7 +1,7 @@
 schema=1
 library_name=ms-markets
 namespace=ms_markets
-pinned_version=6.5.0
-skills_path=/Users/jose/mainsequence-dev/main-sequence-workbench/projects/alpacaconnectors-945bfddd-5f1f-4541-a87a-faea3af6271f/.venv/lib/python3.13/site-packages/msm_cli/_skills/ms_markets
-copied_at_utc=2026-12-13T22:14:34Z
+pinned_version=6.6.0
+skills_path=/tmp/claude-1000/-home-jose-code-MainSequence-tdag-django/0ab73fdf-5456-4173-892b-404e13398ded/scratchpad/alpaca/.venv/lib/python3.13/site-packages/msm_cli/_skills/ms_markets
+copied_at_utc=2026-12-20T21:00:31Z
 command=msm copy-msm-skills
