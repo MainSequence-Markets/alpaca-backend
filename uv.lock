@@ -681,7 +681,7 @@ mcp = [
 
 [[package]]
 name = "mainsequence-metatable"
-version = "0.1.97"
+version = "0.1.98"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -712,9 +712,9 @@ dependencies = [
     { name = "urllib3" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3f/41/1ff503a4f7ac15fb2d42e1e7c7ae4c0e4b7798c0cc9b1916c7be8087ca00/mainsequence_metatable-0.1.97.tar.gz", hash = "sha256:4432bb93b6df344562afc8a8834d6be5618373716bf2bfc12e799a3fb38cd566", size = 1652526, upload-time = "2026-12-28T19:15:18.712Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/31/a9/a275219bf46058290ae0d9ba38ce81a2d43c9d548f84ad937a8fb1df2432/mainsequence_metatable-0.1.98.tar.gz", hash = "sha256:3bdeec706e4b245b6a88b3828d80f9ec73bd4fb5aef936b04f7864e81ebfdae5", size = 1654798, upload-time = "2026-12-28T20:17:13.881Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5e/cb/065013fb2a02f44042a80c8c839552c49f49e3e5ba9ff7a3677d9b2bef41/mainsequence_metatable-0.1.97-py3-none-any.whl", hash = "sha256:b4dda3f0058673e2857f43c1871d58a0f0fbd2ebe5e6430bcb53072acfcac7ff", size = 809050, upload-time = "2026-12-28T19:15:16.935Z" },
+    { url = "https://files.pythonhosted.org/packages/6a/13/1293deb527f921add43bdd162a4d7c251aff097c9e7c399aecbd9979cdd4/mainsequence_metatable-0.1.98-py3-none-any.whl", hash = "sha256:eb59b205b865029d3030bfabace8363fcf2460d911bfb676d51fbf0891d7e944", size = 809783, upload-time = "2026-12-28T20:17:12.461Z" },
 ]
 
 [[package]]
