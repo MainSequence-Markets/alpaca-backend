@@ -37,6 +37,11 @@ if [[ -f .env ]]; then
   set +a
 fi
 export MAINSEQUENCE_AUTH_MODE=jwt
+if [[ "${ALPACA_LOCAL_STACK:-}" == "1" ]]; then
+  # Apply the site launcher's loopback target after reading the checkout's .env.
+  export MARKETS_API_URL=http://127.0.0.1:8322
+  unset MARKETS_API_TOKEN MARKETS_API_RELEASE_UID
+fi
 
 PIDS=()
 
@@ -101,6 +106,23 @@ ensure_metatables() {
     PIDS+=("$launcher")
   fi
   log "MetaTables: local API on 127.0.0.1:$port"
+  # The site supervisor can start Markets only after MetaTables is ready. The
+  # schema gate reads the Markets registry, so wait before probing the schema.
+  if [[ "${ALPACA_LOCAL_STACK:-}" == "1" ]]; then
+    "$PY" - <<'PY' || die "Local Markets did not start on 127.0.0.1:8322."
+import socket
+import time
+
+for _ in range(120):
+    try:
+        with socket.create_connection(("127.0.0.1", 8322), timeout=1):
+            break
+    except OSError:
+        time.sleep(0.5)
+else:
+    raise SystemExit(1)
+PY
+  fi
   report_local_schema
 }
 

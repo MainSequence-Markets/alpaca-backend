@@ -65,7 +65,7 @@
     {
       "id": "portfolios",
       "name": "Analytical Portfolios",
-      "description": "Read, run, pause, resume, and delete analytical portfolios built from the weights an application provides, manage calendar-event rebalance rules, and read their history and statistics.",
+      "description": "Read, run, pause, resume, and delete analytical portfolios built from the weights an application provides, manage immediate-signal and calendar-event rebalance rules, and read their history and statistics.",
       "tags": [
         "portfolios",
         "rebalancing",

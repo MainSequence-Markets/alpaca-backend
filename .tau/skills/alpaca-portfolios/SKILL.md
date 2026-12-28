@@ -1,6 +1,6 @@
 ---
 name: alpaca-portfolios
-description: Read, run, pause, resume and delete analytical portfolios built from the weights an application provides, manage their calendar-event rebalance rules, and inspect runs, performance and statistics through Alpaca MCP tools.
+description: Read, run, pause, resume and delete analytical portfolios built from the weights an application provides, manage immediate-signal and calendar-event rebalance rules, and inspect runs, performance and statistics through Alpaca MCP tools.
 ---
 
 # Analytical Portfolios
@@ -42,8 +42,14 @@ every portfolio that uses it a new rebalance history.
 
 Offsets are seconds relative to the event: negative before, positive after. Weekly cadence uses
 weekday 0 (Monday) through 6 (Sunday); every-session cadence follows trading sessions.
-Use the person's requested calendar/session. Example arguments to `alpaca__call_tool` for
-a requested NYSE regular-session closing rebalance:
+Use the person's requested calendar and session. For an immediate signal, omit the event,
+offset, cadence and weekday. This example uses the NYSE regular session.
+
+```json
+{"tool":"alpaca_manage_rebalance_configuration","arguments":{"operation":"create","request":{"name":"On each weight observation","strategy":"immediate_signal","calendar_identifier":"NYSE","session_label":"regular"}}}
+```
+
+For a rebalance at the NYSE regular-session close, call `alpaca__call_tool` with these arguments.
 
 ```json
 {"tool":"alpaca_manage_rebalance_configuration","arguments":{"operation":"create","request":{"name":"NYSE session close","strategy":"calendar_event_signal","calendar_identifier":"NYSE","session_label":"regular","rebalance_event":"market_close","event_offset_seconds":0,"rebalance_cadence":"every_session","rebalance_weekday":0}}}

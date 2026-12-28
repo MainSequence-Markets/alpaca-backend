@@ -975,7 +975,7 @@ PROJECT_AGENT_TOOLS: tuple[ProjectAgentTool, ...] = (
     ProjectAgentTool(
         name="alpaca_query_rebalance_configurations",
         label="Query Rebalance Configurations",
-        description="List or retrieve stored calendar-event portfolio rebalance configurations.",
+        description="List or retrieve immediate-signal and calendar-event rebalance configurations.",
         parameters=_operations(
             _operation_case("list", properties={**PAGE, **SEARCH, **ORDERING, **UIDS}),
             _operation_case(
@@ -990,14 +990,18 @@ PROJECT_AGENT_TOOLS: tuple[ProjectAgentTool, ...] = (
     ProjectAgentTool(
         name="alpaca_manage_rebalance_configuration",
         label="Manage Rebalance Configuration",
-        description="Create, update, or delete a calendar-event portfolio rebalance configuration.",
+        description=(
+            "Create, update, or delete immediate-signal and calendar-event rebalance "
+            "configurations. For immediate_signal, use the calendar and session only. "
+            "Event, offset, cadence and weekday apply to calendar_event_signal."
+        ),
         parameters=_operations(
             _operation_case(
                 "create",
                 properties={
                     "request": _request(
                         PortfolioRebalanceConfigurationCreateRequest,
-                        "New calendar-event rebalance configuration.",
+                        "New immediate_signal or calendar_event_signal rebalance configuration.",
                     )
                 },
                 required=("request",),

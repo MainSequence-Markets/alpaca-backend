@@ -224,7 +224,7 @@ The four repository-owned skills cover the existing application tools. There wer
 | `alpaca-asset-registration` | Asset queries and exact-symbol registration planning/execution. |
 | `alpaca-account-workflow` | Account and holdings queries, account mutations, and site-based key requests. |
 | `alpaca-stock-bars` | Stored bars configuration CRUD, including the `portfolios` source, resolution, dataset observations, and Job submission/status. |
-| `alpaca-portfolios` | Rebalance configuration CRUD; reading portfolios, their weights, performance, statistics and runs; running them, and pausing, resuming or deleting them for their owner. |
+| `alpaca-portfolios` | Manage Immediate Signal and Calendar Event Signal rules. Read portfolios, weights, performance, statistics and runs. Run portfolios and pause, resume or delete them for their owner. |
 
 They preserve credential, identity, bulk-operation, observed-weight, calendar and destructive-
 confirmation boundaries. Each contains concrete `alpaca__call_tool` examples checked against the
