@@ -56,7 +56,7 @@ resources:
     # Where people enter Alpaca keys for the Agent's account key requests: the Alpaca site's
     # Command Center link in this Environment.
     - name: ALPACA_CONNECTORS_SITE_URL
-      value: http://localhost:5173/app/links/1b572c68-e4f5-4589-b17c-23d12f474130
+      value: https://mainsequence-development.web.app/app/links/4b40c01b-8936-4378-a96e-2dcc583616e8
     # The callers trusted to name an external person in the caller context, and the gateways
     # each may vouch for (ADR 0019): a JSON list of {caller_uid, segment, gateway_uids}. An entry
     # is added only once that caller meets ADR 0019 section 9; a malformed value stops the API

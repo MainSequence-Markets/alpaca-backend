@@ -344,9 +344,9 @@ and then deploys the API. The Harness is part of the same chain: `agent_image` b
 `deploy_agent` needs `deploy_api` and that image, so a new Agent revision never serves before the
 API whose MCP it calls, and a failed migration stops both. The Agent still accesses project data
 only through the API. Verify both releases separately. The
-account-key-entry link currently targets the development Command Center at `localhost:5173`;
-`ALPACA_CONNECTORS_SITE_URL` must point to the intended, person-accessible site before using this
-flow outside that development setup.
+account-key-entry link targets [Alpaca Connectors in the hosted development Command Center](https://mainsequence-development.web.app/app/links/4b40c01b-8936-4378-a96e-2dcc583616e8).
+When the navigation link changes, update `ALPACA_CONNECTORS_SITE_URL` in the workflow and verify
+that it opens the Accounts page through the site's navigation for the intended audience.
 
 The two resources name each other in their `access` blocks with the smallest policy each needs.
 The Agent has `user` on the `alpaca` release (see it and call it): its own calls to the API's MCP;
