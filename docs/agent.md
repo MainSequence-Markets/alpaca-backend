@@ -375,7 +375,7 @@ connection before relying on it.
 ## Current local compatibility review
 
 On 2026-12-28 the installed and locked versions are Main Sequence **9.0.54**, TAU **3.0.11**,
-MetaTables (`mainsequence-metatable`) **0.1.97** and ms-markets **6.6.0**. The entries below
+MetaTables (`mainsequence-metatable`) **0.1.98** and ms-markets **6.6.0**. The entries below
 record how each range got there.
 
 - Since 2026-10-15 the platform's caller assertions carry only the caller's identity (`sub` and
@@ -583,15 +583,22 @@ record how each range got there.
   `>=3.0.11,<4`. ms-markets stays:
   - **MetaTables 0.1.97.** Revision `0036` gave `alpaca_connectors__ordersts__main` another key,
     and the catalog kept the old one, so MetaTables 0.1.94 to 0.1.96 refused the migration Job
-    (`time_index_column_missing`). The next run corrects the catalog (MetaTables#197); the
-    table's rows, UID and access stay. The MetaTables API must be on 0.1.97 first, and an older
-    client stays refused. Revision ids are unchanged: `0037` is still the head.
+    (`time_index_column_missing`). The migration Job on 0.1.97 repaired the profile
+    ([MetaTables #197](https://github.com/MainSequenceCorp/MetaTables/issues/197)).
+    The hosted `OrdersTS` index now matches the model's `(order_time, order_uid)` key.
+    The repair requires both the MetaTables API and client to be at least 0.1.97.
+    Revision `0037` remains the head.
   - **Main Sequence 9.0.54 and TAU 3.0.11** move together: `install_request_identity` in the API
     and `create_app()` in the Agent now answer the platform's deployment health check themselves.
     No code here changes.
   - Verified on a local SQLite runtime built with the previous release and given the hosted
     state: the upgrade applies no revision and corrects that one table, and a second run changes
     nothing. 983 tests plus 85 subtests pass and 6 are skipped.
+- The deployment requirements and managed skills now use MetaTables 0.1.98. The migration
+  Job still runs on every deployment, even at revision `0037`, to verify the catalog.
+  A `503 Team membership is unavailable` during finalization means the platform could
+  not verify membership. Check service availability and the current revision before
+  retrying the workflow. Keep the Job's access on the repository branch.
 
 `pyproject.toml` keeps non-exact compatibility ranges (`mainsequence[mcp]>=9.0.54,<10`,
 `mainsequence-metatable>=0.1.97,<0.2`, `ms-tau-sdk>=3.0.11,<4`, and `ms-markets>=6.6.0` with no
