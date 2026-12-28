@@ -221,3 +221,8 @@ See [ADR 0014](docs/adrs/0014_sdk_request_identity.md) and
 [Authentication](docs/api.md#authentication).
 
 See [the documentation map](docs/SUMMARY.md) and [API reference](docs/api.md).
+
+## License
+
+alpaca-connectors is licensed under the PolyForm Shield License 1.0.0. See
+[LICENSE](LICENSE) for the complete terms.
