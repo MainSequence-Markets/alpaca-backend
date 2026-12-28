@@ -59,7 +59,6 @@ click==8.4.1
 colorama==0.4.6
     # via
     #   click
-    #   loguru
     #   mkdocs
     #   mkdocs-material
     #   tqdm
@@ -84,14 +83,6 @@ fastapi==0.136.3
     #   mainsequence-metatable
     #   ms-markets
     #   ms-tau-sdk
-fastembed==0.8.1
-    # via mainsequence-metatable
-filelock==4.0.12
-    # via huggingface-hub
-flatbuffers==25.12.19
-    # via onnxruntime
-fsspec==2026.9.0
-    # via huggingface-hub
 ghp-import==2.1.0
     # via mkdocs
 googleapis-common-protos==1.75.0
@@ -105,8 +96,6 @@ h11==0.16.0
     #   httpcore
     #   httpcore2
     #   uvicorn
-hf-xet==1.7.0 ; platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'
-    # via huggingface-hub
 httpcore==1.0.9
     # via httpx
 httpcore2==2.13.1 ; sys_platform != 'emscripten'
@@ -116,7 +105,6 @@ httptools==0.8.0
 httpx==0.28.1
     # via
     #   alpaca-connectors
-    #   huggingface-hub
     #   mainsequence-metatable
     #   ms-tau-sdk
     #   tau-ai
@@ -124,10 +112,6 @@ httpx2==2.13.1
     # via mcp
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
     # via httpx2
-huggingface-hub==1.16.1
-    # via
-    #   fastembed
-    #   tokenizers
 idna==3.18
     # via
     #   anyio
@@ -162,17 +146,19 @@ korean-lunar-calendar==0.3.1
     # via exchange-calendars
 linkify-it-py==2.2.0
     # via markdown-it-py
-loguru==0.7.3
-    # via fastembed
-mainsequence==9.0.53
+mainsequence==9.0.54
     # via
     #   alpaca-connectors
     #   mainsequence-metatable
     #   ms-markets
-mainsequence-metatable==0.1.93
+mainsequence-metatable==0.1.97
     # via
     #   alpaca-connectors
     #   ms-markets
+mainsequence-runtime==0.1.0
+    # via
+    #   mainsequence
+    #   ms-tau-sdk
 mako==1.3.12
     # via alembic
 markdown==3.10.2
@@ -214,15 +200,13 @@ mkdocs-material==9.7.6
     # via alpaca-connectors
 mkdocs-material-extensions==1.3.1
     # via mkdocs-material
-mmh3==5.3.1
-    # via fastembed
 more-itertools==11.1.0
     # via
     #   jaraco-classes
     #   jaraco-functools
 ms-markets==6.6.0
     # via alpaca-connectors
-ms-tau-sdk==3.0.8
+ms-tau-sdk==3.0.11
     # via alpaca-connectors
 msgpack==1.2.0
     # via alpaca-py
@@ -231,14 +215,10 @@ numpy==2.4.6
     #   bottleneck
     #   empyrical-reloaded
     #   exchange-calendars
-    #   fastembed
     #   mainsequence-metatable
     #   ms-markets
-    #   onnxruntime
     #   pandas
     #   scipy
-onnxruntime==1.31.0
-    # via fastembed
 opentelemetry-api==1.45.2
     # via
     #   mainsequence
@@ -284,10 +264,8 @@ opentelemetry-semantic-conventions==0.66b2
     # via opentelemetry-sdk
 packaging==26.2
     # via
-    #   huggingface-hub
     #   mainsequence
     #   mkdocs
-    #   onnxruntime
     #   tau-ai
 paginate==0.5.7
     # via mkdocs-material
@@ -306,9 +284,7 @@ pathspec==1.1.1
 peewee==3.17.3
     # via empyrical-reloaded
 pillow==12.3.0
-    # via
-    #   fastembed
-    #   tau-ai
+    # via tau-ai
 pip==26.2.2
     # via ms-markets
 platformdirs==4.10.0
@@ -322,7 +298,6 @@ protobuf==6.33.6
     # via
     #   googleapis-common-protos
     #   mainsequence
-    #   onnxruntime
     #   opentelemetry-proto
 psutil==7.2.2
     # via
@@ -336,10 +311,6 @@ psycopg2==2.9.12
     # via ms-markets
 psycopg2-binary==2.9.13
     # via mainsequence-metatable
-py-rust-stemmers==0.1.8
-    # via
-    #   fastembed
-    #   mainsequence-metatable
 pycparser==3.0 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
     # via cffi
 pydantic==2.13.4
@@ -398,7 +369,6 @@ pywin32-ctypes==0.2.3 ; sys_platform == 'win32'
     # via keyring
 pyyaml==6.0.3
     # via
-    #   huggingface-hub
     #   mainsequence
     #   mainsequence-metatable
     #   mkdocs
@@ -417,7 +387,6 @@ referencing==0.37.0
 requests==2.34.2
     # via
     #   alpaca-py
-    #   fastembed
     #   mainsequence
     #   mainsequence-metatable
     #   mkdocs-material
@@ -455,33 +424,29 @@ sseclient-py==1.9.0
 starlette==1.3.1
     # via
     #   fastapi
+    #   mainsequence-runtime
     #   mcp
     #   sse-starlette
 structlog==26.1.0
     # via
     #   mainsequence
     #   mainsequence-metatable
+    #   mainsequence-runtime
     #   ms-tau-sdk
 tau-ai==0.4.2
     # via ms-tau-sdk
 textual==8.2.8
     # via tau-ai
-tokenizers==0.23.2
-    # via fastembed
 toolz==1.1.0
     # via exchange-calendars
 tqdm==4.68.2
-    # via
-    #   fastembed
-    #   huggingface-hub
-    #   mainsequence-metatable
+    # via mainsequence-metatable
 truststore==0.10.5 ; sys_platform != 'emscripten'
     # via
     #   httpcore2
     #   httpx2
 typer==0.26.7
     # via
-    #   huggingface-hub
     #   mainsequence
     #   mainsequence-metatable
     #   tau-ai
@@ -491,7 +456,6 @@ typing-extensions==4.15.0
     #   alpaca-py
     #   fastapi
     #   grpcio
-    #   huggingface-hub
     #   mcp
     #   mcp-types
     #   opentelemetry-api
@@ -536,5 +500,3 @@ websockets==16.0
     # via
     #   alpaca-py
     #   uvicorn
-win32-setctime==1.2.0 ; sys_platform == 'win32'
-    # via loguru
