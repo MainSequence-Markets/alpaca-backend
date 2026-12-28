@@ -514,7 +514,7 @@ record how each range got there.
     signal handler of their own.
   - 0.1.89 also returns span fields on run log rows, and `access_required` for a Job run the
     MetaTables API may not read. So this application's run logs do not load in the MetaTables
-    Admin ([issue #57](https://github.com/mainsequence-projects/alpaca-connectors/issues/57)).
+    Admin ([issue #57](https://github.com/MainSequence-Markets/alpaca-backend/issues/57)).
   - 0.1.90's skills tell each application to give the MetaTables API `reader` on its branch.
     That makes MetaTables depend on its providers, so this application gives no such policy.
     The fix belongs in MetaTables: read the logs as the person viewing them
@@ -532,7 +532,7 @@ record how each range got there.
     names the run's Job run, and the reader takes the lines from the platform with its own
     access: the Admin as the signed-in person, a Python client with its own session. No
     application gives MetaTables any policy, which closes MetaTables#179 and
-    [issue #57](https://github.com/mainsequence-projects/alpaca-connectors/issues/57). A person
+    [issue #57](https://github.com/MainSequence-Markets/alpaca-backend/issues/57). A person
     without `viewer` on the run's Job or `reader` on this branch gets `access_required`.
   - **Stopped runs (MetaTables 0.1.92).** A run waiting for an update ends the holder whose Job
     run is over, as failed with `process_stopped`, instead of waiting 30 minutes. It sees a

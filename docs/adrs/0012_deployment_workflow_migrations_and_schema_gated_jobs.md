@@ -258,10 +258,10 @@ Results recorded on 2026-10-03:
 4. **Applied revision:** done. The gate's governed read works against the local runtime: with no
    completed migration it reports `behind` and the signal launcher exits 0 without side effects.
    ms-markets' `JSONB` columns used to block every provider that depends on it on local SQLite
-   ([MainSequenceMarkets#15](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/15));
+   ([MainSequenceMarkets#15](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/15));
    MetaTables 0.1.12 and ms-markets 2.1.0 fix that. The full local run is done with MetaTables
    0.1.17 and ms-markets 2.2.2 (2.2.2 declares the `PortfolioEventLedgerTS` storage layout,
-   [MainSequenceMarkets#19](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/19)):
+   [MainSequenceMarkets#19](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/19)):
    both providers upgrade to head (`0018`, `0015`); the migration Job then reports
    `already current`; and the gate's `active` path reads both version tables and reports neither
    provider behind.

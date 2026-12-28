@@ -3,7 +3,7 @@
 ## Status
 
 Proposed on 2026-11-12 for
-[issue #18](https://github.com/mainsequence-projects/alpaca-connectors/issues/18), and implemented
+[issue #18](https://github.com/MainSequence-Markets/alpaca-backend/issues/18), and implemented
 by the same change. Decision 2 bounds a wait by the caller's deadline only with mainsequence
 9.0.39 or later, whose request identity reads that deadline (SDK ADR 0041); this repository locks
 9.0.38, so until the SDK is raised a row call waits for ms-markets' own limit.

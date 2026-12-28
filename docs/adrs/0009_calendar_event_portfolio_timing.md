@@ -5,12 +5,12 @@
 Accepted
 
 Amended on 2026-11-18 for
-[issue #39](https://github.com/mainsequence-projects/alpaca-connectors/issues/39): a portfolio run
+[issue #39](https://github.com/MainSequence-Markets/alpaca-backend/issues/39): a portfolio run
 first runs its bars configuration's update, so a run started right after new weights has the new
 assets' prices. The rest of execution is as below.
 
 Amended on 2026-11-18 for
-[issue #41](https://github.com/mainsequence-projects/alpaca-connectors/issues/41): a rebalance
+[issue #41](https://github.com/MainSequence-Markets/alpaca-backend/issues/41): a rebalance
 configuration chooses its strategy, `calendar_event_signal` as below or `immediate_signal`.
 `immediate_signal` is ms-markets' `ImmediateSignal` as released, executing each signal observation
 at its original timestamp with no calendar-event dependency, not the relabelled implementation
@@ -81,7 +81,7 @@ released ms-markets timestamp-repair workflow before they should be treated as c
 
 The first integration against 1.0.7 exposed an upstream `timedelta` serialization defect during
 PortfolioWeights hashing. [MainSequenceMarkets issue
-5](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/5) was fixed in 1.0.8 by
+5](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/5) was fixed in 1.0.8 by
 requiring Main Sequence SDK 8.1.7, which canonically serializes duration-bearing updater
 configuration. Version 1.0.10 retained that runtime fix and repaired set-based seed reads for
 multi-dimensional signal storage. Version 1.0.11 normalizes time-index and timestamp columns to

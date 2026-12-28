@@ -66,7 +66,7 @@ follows these rules, whether or not it runs in a node Job today:
 - **Scoped statistics without an override.** A node of a joined graph gets no
   `override_update_stats`. Since ms-markets 6.2.1 `AssetIndexedUpdater.prepare_update_statistics`
   narrows the table's statistics to `get_asset_list()` on every run
-  ([MainSequenceMarkets#144](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/144));
+  ([MainSequenceMarkets#144](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/144));
   an updater that overrides it calls `super()`.
 - **Tested as a node.** A test runs ms-markets' `node_arguments` and MetaTables'
   `rebuild_updater` on the updater, with its update records stood in, as ms-markets'
@@ -151,7 +151,7 @@ runs, the weights publishes, and the Markets portfolios' upserts and deletes.
 
 Stage 10 needs ms-markets 5.2.0. Before it, a portfolio's first run in the rebalance-state table
 the portfolios share started after the newest row of any portfolio
-([MainSequenceMarkets#118](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/118)),
+([MainSequenceMarkets#118](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/118)),
 so the second and third recorded nothing
 ([ADR 0029](../adrs/0029_interpolated_price_tables_are_named_like_every_project_table.md#rollout)).
 
@@ -220,7 +220,7 @@ Results on the local SQLite runtime with ms-markets 3.7.1, on 2026-11-15 with th
 - **All ten stages pass.** Orders were queued, checked as accepted and cancelled; no order
   filled, so the allocation after fills is still not exercised.
 - **ms-markets 3.7.0 could not record an order batch on SQLite**
-  ([MainSequenceMarkets#73](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/73));
+  ([MainSequenceMarkets#73](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/73));
   3.7.1 fixes it.
 - **A short position.** A fund that targets an asset long is assigned units even when the
   account is short that asset; the direct line takes the difference. That is ms-markets'

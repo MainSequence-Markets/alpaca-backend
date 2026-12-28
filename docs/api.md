@@ -173,7 +173,7 @@ fills with its `holdings_time`, and `orders`, one per request leg, with `client_
   naming the order by that uid. `GET .../orders` reads the batch rows only and never calls
   Alpaca.
 - **Round trips**
-  ([issue #46](https://github.com/mainsequence-projects/alpaca-connectors/issues/46)): every
+  ([issue #46](https://github.com/MainSequence-Markets/alpaca-backend/issues/46)): every
   route reads the registration and the batch together (a submission adds its registered assets);
   the Alpaca account, the assets and the clock are read together; Alpaca takes one order per
   request, so each step's lookups, placements, re-reads and cancellations go together. The ledger
@@ -409,7 +409,7 @@ that no run has recorded that rebalance.
 Every later set of weights takes effect the same way, at the rebalance after it; until then the
 portfolio holds the previous ones. An application reads both times as fields, without failing a
 sync or parsing a message
-([issue #48](https://github.com/mainsequence-projects/alpaca-connectors/issues/48)):
+([issue #48](https://github.com/MainSequence-Markets/alpaca-backend/issues/48)):
 
 | Route | Fields |
 | --- | --- |
@@ -437,7 +437,7 @@ sync or parsing a message
 ## Account Sync
 
 Every venue connector answers an application's request for an account's holdings the same way
-([issue #14](https://github.com/mainsequence-projects/alpaca-connectors/issues/14)): the connector
+([issue #14](https://github.com/MainSequence-Markets/alpaca-backend/issues/14)): the connector
 reads the venue with the account's stored keys and publishes one `AccountHoldingsSet` into
 ms-markets, and the application reads the snapshot from ms-markets, not from this answer.
 
@@ -452,7 +452,7 @@ the account's funds ([ADR 0023](adrs/0023_account_sync_sizes_and_allocates_funds
 
 The registration and the keys are read once and serve both the capture and the latest trades: the
 route reads the registration for its `404` and passes it on. Reads that do not wait for each other
-run together ([issue #46](https://github.com/mainsequence-projects/alpaca-connectors/issues/46)):
+run together ([issue #46](https://github.com/MainSequence-Markets/alpaca-backend/issues/46)):
 the operation's row with the keys, the target with the capture, and the capture's Alpaca account
 with its positions. The capture asks Alpaca only about held assets this project does not describe
 yet, one asset each, and never reads Alpaca's whole asset list
@@ -466,7 +466,7 @@ The connector writes no target and trades no delta. An account with no target, a
 that published no snapshot, end after `capture_holdings` with the two other steps `skipped`.
 
 So does a target whose portfolios without weights only wait for their first rebalance
-([issue #48](https://github.com/mainsequence-projects/alpaca-connectors/issues/48)): its first
+([issue #48](https://github.com/MainSequence-Markets/alpaca-backend/issues/48)): its first
 rebalance is after the sync, or no run has recorded it yet. The holdings were captured and nothing
 went wrong, so the operation `succeeded`, with `size_targets` and `allocate_funds` `skipped`, and
 its result says which portfolios the allocation waits for, and until when:
@@ -554,7 +554,7 @@ inside the request and answers `200` with a terminal
   with the account UID, the owner pair and, on failure, the error code.
 - `AccountSyncRequest` and `AccountSyncResult` are defined here until ms-markets ships them in
   `msm.api.http`
-  ([MainSequenceMarkets#44](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/44)),
+  ([MainSequenceMarkets#44](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/44)),
   with the same fields.
 - `POST /v1/accounts/{account_uid}/holdings/actions/capture` and the bulk
   `POST /v1/accounts/actions/capture-holdings` stay, running the same capture, until HunchAPI has

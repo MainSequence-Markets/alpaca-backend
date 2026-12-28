@@ -13,7 +13,7 @@ Amended on 2026-11-18 by [ADR 0028](0028_every_portfolio_belongs_to_one_account.
 clears them and keeps the row and its owner; deleting an account deletes it (decision 8).
 
 Implementation status: implemented in the connector. The transition ended on 2026-11-18
-([issue #13](https://github.com/mainsequence-projects/alpaca-connectors/issues/13)): the
+([issue #13](https://github.com/MainSequence-Markets/alpaca-backend/issues/13)): the
 credential migration ran in the Environment `main` deploys to on 2026-11-04, which now holds no
 registration to migrate (operator guide, "Rollout record"). The migration, its Job, its command,
 `account/legacy_secrets.py` and the `external` credential source were then removed, and nothing

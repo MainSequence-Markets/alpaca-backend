@@ -3,10 +3,10 @@
 ## Status
 
 Proposed on 2026-11-16 for
-[issue #30](https://github.com/mainsequence-projects/alpaca-connectors/issues/30), for the owner's
+[issue #30](https://github.com/MainSequence-Markets/alpaca-backend/issues/30), for the owner's
 review. ms-markets 3.8.0, released on 2026-11-16, ships the signal it needs
 (`ApplicationWeights`,
-[MainSequenceMarkets#75](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/75)),
+[MainSequenceMarkets#75](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/75)),
 and this plan is written against that release.
 
 Amended on 2026-11-18 by [ADR 0028](0028_every_portfolio_belongs_to_one_account.md): weights are
@@ -19,7 +19,7 @@ configuration needs no ownership of its account). It has not been run against a 
 [Implementation Notes](#implementation-notes)).
 
 Amended on 2026-11-16 for
-[issue #33](https://github.com/mainsequence-projects/alpaca-connectors/issues/33): the first
+[issue #33](https://github.com/MainSequence-Markets/alpaca-backend/issues/33): the first
 implementation's `DELETE` removed only the configuration row and left the `Portfolio` live, which
 the routes table below already said it would retire. It now retires it
 ([decision 4](#4-the-routes), [Ending a portfolio](#ending-a-portfolio)).
@@ -476,7 +476,7 @@ What the code does where the plan left room, and what is not verified:
    that.
 
 3. **An ms-markets index.** Asked of ms-markets on 2026-11-16 at the owner's request
-   ([MainSequenceMarkets#77](https://github.com/mainsequence-projects/MainSequenceMarkets/issues/77)).
+   ([MainSequenceMarkets#77](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/77)).
    The ms-markets session measured it the same day on Production's versions with 5,000,000
    synthetic rows. The issue as filed is wrong in three places:
    - the index it proposes, `(series, asset_identifier, time_index)`, nearly doubles index
