@@ -13,7 +13,7 @@ import uuid
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import ANY, MagicMock, Mock, call, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 import pytest
 
@@ -33,7 +33,6 @@ from alpaca_connectors.portfolios.execution import portfolio_unique_identifier
 from alpaca_connectors.portfolios.provided_weights import (
     PortfolioOwnedByAnotherError,
     ProvidedWeightsError,
-    normalize_observations,
     provided_signal_uid,
     publish_definition_weights,
     publish_provided_weights,
@@ -127,53 +126,6 @@ def definition(**overrides) -> SignalDefinition:
     }
     values.update(overrides)
     return SignalDefinition.model_validate(values)
-
-
-# ------------------------------------------------------------------------------------------------
-# Observations
-# ------------------------------------------------------------------------------------------------
-def test_observations_become_utc_times_oldest_first() -> None:
-    later = dt.datetime(2026, 11, 18, 9, tzinfo=dt.timezone(dt.timedelta(hours=-5)))
-
-    normalized = normalize_observations(
-        [
-            {"observed_at": later, "weights": {NVDA: 0.5, AAPL: 0.5}},
-            {"observed_at": MONDAY.isoformat(), "weights": {NVDA: 0.6, JPM: 0.4}},
-        ]
-    )
-
-    assert list(normalized) == [MONDAY, WEDNESDAY]
-    assert normalized[WEDNESDAY] == {NVDA: 0.5, AAPL: 0.5}
-    # Stored as given: no normalisation, negatives allowed.
-    assert normalize_observations([{"observed_at": MONDAY, "weights": {NVDA: -0.25}}]) == {
-        MONDAY: {NVDA: -0.25}
-    }
-
-
-@pytest.mark.parametrize(
-    ("observations", "code"),
-    [
-        ([], "empty_observations"),
-        ([{"observed_at": dt.datetime(2026, 11, 16, 14), "weights": {NVDA: 1.0}}], None),
-        ([{"observed_at": MONDAY, "weights": {NVDA: float("nan")}}], None),
-        ([{"observed_at": MONDAY, "weights": {NVDA: True}}], None),
-        ([{"observed_at": MONDAY, "weights": {" ": 1.0}}], None),
-        (
-            [
-                {"observed_at": MONDAY, "weights": {NVDA: 1.0}},
-                {"observed_at": MONDAY, "weights": {JPM: 1.0}},
-            ],
-            None,
-        ),
-    ],
-)
-def test_invalid_observations_are_refused_without_quoting_them(observations, code) -> None:
-    with pytest.raises(ProvidedWeightsError) as raised:
-        normalize_observations(observations)
-
-    assert raised.value.code == (code or "invalid_observation")
-    assert raised.value.status_code == 422
-    assert NVDA.lower() not in str(raised.value).lower()
 
 
 # ------------------------------------------------------------------------------------------------

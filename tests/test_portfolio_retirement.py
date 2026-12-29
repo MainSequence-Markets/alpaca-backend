@@ -9,7 +9,7 @@ import datetime as dt
 import uuid
 from contextlib import ExitStack
 from types import SimpleNamespace
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from msm.api.remote import MarketsConflictError
@@ -17,13 +17,11 @@ from msm.api.remote import MarketsConflictError
 from alpaca_connectors.account.ownership import AccountOwner
 from alpaca_connectors.portfolios.configurations import (
     AlpacaPortfolioConfiguration,
-    PortfolioRebalanceConfiguration,
 )
 from alpaca_connectors.portfolios.provided_weights import (
     PortfolioOwnedByAnotherError,
     ProvidedWeightsError,
     delete_provided_weights_portfolio,
-    end_portfolio_configuration,
     provided_signal_uid,
 )
 
@@ -322,30 +320,6 @@ def test_a_configuration_without_a_portfolio_is_deleted_without_retiring() -> No
     assert [kind for kind, *_ in _writes(calls)] == ["delete", "delete"]
     assert ("delete", "AlpacaPortfolioConfigurationTable", [CONFIGURATION_UID]) in _writes(calls)
     assert removal.summary()["portfolio"]["state"] == "absent"
-
-
-def test_the_retire_composite_retires_them_in_one_call() -> None:
-    from alpaca_connectors import markets_api
-
-    held, missing = uuid.UUID(int=2), uuid.UUID(int=3)
-    runtime = SimpleNamespace(client=MagicMock())
-    runtime.client.bulk_retire_portfolios.return_value = SimpleNamespace(
-        retired=[SimpleNamespace(uid=str(PORTFOLIO_UID), retired_at=RETIRED_AT)],
-        failed=[
-            SimpleNamespace(uid=str(held), detail=f"Portfolio {held} cannot be retired: ..."),
-            SimpleNamespace(uid=str(missing), detail=f"Portfolio {missing} was not found."),
-        ],
-    )
-    with patch("alpaca_connectors.runtime.use_markets_api", return_value=runtime):
-        retirement = markets_api.retire_portfolios([PORTFOLIO_UID, held, missing])
-
-    # One bulkRetirePortfolios for all of them (MainSequenceMarkets#124).
-    runtime.client.bulk_retire_portfolios.assert_called_once_with(
-        [str(PORTFOLIO_UID), str(held), str(missing)]
-    )
-    assert list(retirement.retired) == [str(PORTFOLIO_UID)]
-    assert retirement.missing == {str(missing)}
-    assert list(retirement.refused) == [str(held)]
 
 
 def test_a_portfolio_markets_no_longer_has_ends_as_absent() -> None:

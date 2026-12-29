@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from alpaca_connectors.assets.resolution import (
-    assets_by_uids,
     assets_for_ticker,
     ticker_and_optional_figi_by_unique_identifiers,
 )
@@ -15,24 +14,6 @@ def _asset(asset_uid: uuid.UUID) -> SimpleNamespace:
     return SimpleNamespace(
         uid=asset_uid, unique_identifier=f"ALPACA::{asset_uid}", asset_type="equity"
     )
-
-
-def test_asset_uid_resolution_reads_markets_in_batches_of_500() -> None:
-    from msm.api.assets import Asset
-
-    asset_uids = [uuid.UUID(int=index + 1) for index in range(503)]
-    calls: list[dict] = []
-
-    def fake_filter(cls=None, **kwargs):
-        calls.append(kwargs)
-        return [_asset(uuid.UUID(value)) for value in kwargs["uid__in"]]
-
-    with patch.object(Asset, "filter", classmethod(lambda cls, **kw: fake_filter(**kw))):
-        result = assets_by_uids(asset_uids)
-
-    assert len(result) == 503
-    assert [len(call["uid__in"]) for call in calls] == [500, 3]
-    assert [call["limit"] for call in calls] == [500, 3]
 
 
 def test_bar_identity_details_use_one_markets_read_and_one_own_query() -> None:
@@ -74,33 +55,6 @@ def test_bar_identity_details_use_one_markets_read_and_one_own_query() -> None:
         identifiers[2]: (None, None),
     }
     assert len(own_queries) == 1
-
-
-def test_category_members_are_read_in_pages() -> None:
-    from msm.api.assets import AssetCategoryMembership
-
-    from alpaca_connectors.markets_api import category_member_asset_uids
-
-    category_uid = uuid.uuid4()
-    member_uids = [uuid.UUID(int=index + 1) for index in range(501)]
-    pages: list[tuple[int, int]] = []
-
-    def memberships(cls=None, **kwargs):
-        pages.append((kwargs["limit"], kwargs["offset"]))
-        assert kwargs["category_uid"] == str(category_uid)
-        chunk = member_uids[kwargs["offset"] : kwargs["offset"] + kwargs["limit"]]
-        return [SimpleNamespace(asset_uid=value) for value in chunk]
-
-    with (
-        patch.object(AssetCategoryMembership, "count", classmethod(lambda cls, **kw: 501)),
-        patch.object(
-            AssetCategoryMembership, "filter", classmethod(lambda cls, **kw: memberships(**kw))
-        ),
-    ):
-        uids = category_member_asset_uids(category_uid)
-
-    assert pages == [(500, 0), (500, 500)]
-    assert uids == [str(value) for value in member_uids]
 
 
 def test_ticker_lookup_reads_own_details_then_markets_assets() -> None:

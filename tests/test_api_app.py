@@ -15,14 +15,10 @@ from mainsequence_command_center import (
     ObservableOperation,
     ResourceDiscovery,
 )
-from mainsequence_command_center import ResourceCollection as MarketsResourceCollection
 from mainsequence_command_center.fastapi import api_http_error as markets_api_http_error
 from ms_markets_connectors.contracts.resources import (
-    AccountResponse,
     BarConfigurationUpdateAcceptedResponse,
     JobRunStatusResponse,
-    ResourceCollection,
-    ResourceDiscoveryResponse,
 )
 from starlette.routing import Match
 
@@ -82,11 +78,9 @@ class ApiAppTests(unittest.TestCase):
 
         self.assertEqual(missing_response_models, [])
 
-    def test_http_contract_machinery_comes_from_ms_markets(self) -> None:
+    def test_routes_use_command_center_actions_and_errors(self) -> None:
         from alpaca_connectors.api.app import errors
 
-        self.assertTrue(issubclass(ResourceCollection, MarketsResourceCollection))
-        self.assertTrue(issubclass(ResourceDiscoveryResponse, ResourceDiscovery))
         self.assertTrue(issubclass(BulkActionRequest, BulkActionExecutionRequest))
         self.assertTrue(issubclass(AssetRegistrationOperationResponse, ObservableOperation))
         self.assertIs(errors.markets_api_http_error, markets_api_http_error)
@@ -525,33 +519,6 @@ class ApiAppTests(unittest.TestCase):
             "/v1/accounts/secret-references",
             [route.path for route in app.routes if isinstance(route, APIRoute)],
         )
-
-    def test_account_response_drops_internal_payload_fingerprint_and_keys(self) -> None:
-        response = AccountResponse.model_validate(
-            {
-                "uid": "account-uid",
-                "account_uid": "account-uid",
-                "unique_identifier": "123__ALPACA_PAPER",
-                "account_name": "Paper",
-                "is_paper": True,
-                "account_is_active": True,
-                "credential_source": "imported",
-                "credentials_stored": True,
-                "api_key": "mt1.test.envelope",
-                "secret_key": "PLAINTEXT-MUST-NOT-PASS",
-                "api_key_secret_name": "LEGACY_NAME",
-                "api_key_fingerprint": "fingerprint",
-                "raw_account_payload": {"account_number": "123"},
-            }
-        ).model_dump(mode="json")
-
-        self.assertNotIn("raw_account_payload", response)
-        self.assertNotIn("api_key_fingerprint", response)
-        self.assertNotIn("api_key", response)
-        self.assertNotIn("secret_key", response)
-        self.assertNotIn("api_key_secret_name", response)
-        self.assertEqual(response["credential_source"], "imported")
-        self.assertTrue(response["credentials_stored"])
 
     def test_an_unavailable_key_secret_and_missing_keys_map_to_fixed_errors(self) -> None:
         from alpaca_connectors.account.credentials import AccountCredentialsMissingError

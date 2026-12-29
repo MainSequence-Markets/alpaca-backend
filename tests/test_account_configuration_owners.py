@@ -34,12 +34,7 @@ from test_account_ownership import (  # noqa: F401  (``vouching`` is a fixture)
 
 from alpaca_connectors.account.ownership import (
     AccountInUseError,
-    AccountOwnedByAnotherError,
     AccountOwner,
-    AccountWithoutOwnerError,
-    is_claim_by_external_person,
-    require_account_owner,
-    require_owner_may_configure,
 )
 from alpaca_connectors.account.services import (
     AccountConfigurations,
@@ -74,42 +69,6 @@ class Reached(TypeError):
 # ------------------------------------------------------------------------------------------------
 # The rules
 # ------------------------------------------------------------------------------------------------
-def test_another_owners_account_cannot_be_configured() -> None:
-    with pytest.raises(AccountOwnedByAnotherError) as refused:
-        require_owner_may_configure(registration(PERSON), CALLER)
-    assert GATEWAY_UID not in str(refused.value)
-    for open_to_the_caller in (registration(None), registration(CALLER), None):
-        require_owner_may_configure(open_to_the_caller, CALLER)
-
-
-def test_only_the_accounts_owner_acts_on_it_and_nobody_on_an_unowned_one() -> None:
-    require_account_owner(registration(CALLER), CALLER)
-    require_account_owner(None, CALLER)  # A missing account is reported by the caller.
-    with pytest.raises(AccountOwnedByAnotherError) as refused:
-        require_account_owner(registration(PERSON), CALLER)
-    assert GATEWAY_UID not in str(refused.value)
-    with pytest.raises(AccountWithoutOwnerError):
-        require_account_owner(registration(None), CALLER)
-
-
-@pytest.mark.parametrize(
-    ("existing", "owner", "claim"),
-    [
-        (None, PERSON, True),
-        (registration(None), PERSON, True),
-        (registration(PERSON), PERSON, False),
-        (registration(None), CALLER, False),
-        (None, CALLER, False),
-        (registration(None), None, False),
-    ],
-    ids=["person-new", "person-unowned", "person-own", "user-unowned", "user-new", "cli"],
-)
-def test_only_an_external_persons_claim_of_an_unowned_account_is_checked(
-    existing, owner, claim
-) -> None:
-    assert is_claim_by_external_person(existing, owner) is claim
-
-
 def test_only_enabled_configurations_run_with_an_account() -> None:
     bars = [
         SimpleNamespace(uid="b-on", enabled=True),

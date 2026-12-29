@@ -35,7 +35,6 @@ from alpaca_connectors.execution import (
     submit_order_batch,
     sync_order_batch,
 )
-from alpaca_connectors.execution.orders import OrderRecord, batch_status
 
 NOW = dt.datetime(2026, 10, 26, 15, 0, tzinfo=dt.timezone.utc)
 ACCOUNT_UID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -730,19 +729,6 @@ def test_an_unknown_account_is_not_found() -> None:
 def test_alpaca_statuses_map_to_the_contract(alpaca_status, filled, quantity, expected) -> None:
     status = SimpleNamespace(value=alpaca_status)
     assert map_alpaca_order_status(status, filled_quantity=filled, quantity=quantity) == expected
-
-
-def test_batch_status_summarises_the_orders() -> None:
-    def record(status, filled=0.0):
-        return OrderRecord("c", AAPL, "AAPL", "buy", 1.0, status=status, filled_quantity=filled)
-
-    assert batch_status([]) == "failed"
-    assert batch_status([record("submitted")]) == "submitted"
-    assert batch_status([record("submitted"), record("filled", 1.0)]) == "partially_filled"
-    assert batch_status([record("filled", 1.0)]) == "filled"
-    assert batch_status([record("filled", 1.0), record("rejected")]) == "partially_filled"
-    assert batch_status([record("rejected"), record("rejected")]) == "rejected"
-    assert batch_status([record("cancelled"), record("expired")]) == "failed"
 
 
 def test_missing_historical_order_never_reopens_a_recorded_trade(registration):

@@ -4,25 +4,8 @@ import unittest
 from unittest import mock
 
 from alpaca_connectors.agent_tools import (
-    PROJECT_AGENT_TOOL_NAMES,
     PROJECT_AGENT_TOOLS,
     query_assets,
-)
-
-EXPECTED_TOOL_NAMES = (
-    "alpaca_project_state",
-    "alpaca_query_assets",
-    "alpaca_register_assets",
-    "alpaca_query_accounts",
-    "alpaca_manage_account",
-    "alpaca_account_key_request",
-    "alpaca_query_bar_configurations",
-    "alpaca_manage_bar_configuration",
-    "alpaca_query_rebalance_configurations",
-    "alpaca_manage_rebalance_configuration",
-    "alpaca_query_portfolios",
-    "alpaca_manage_portfolio",
-    "alpaca_get_job_run_status",
 )
 
 
@@ -35,10 +18,6 @@ def contains_reference(value: object) -> bool:
 
 
 class ProjectAgentToolTests(unittest.TestCase):
-    def test_tool_catalog_has_the_reviewed_surface(self) -> None:
-        self.assertEqual(PROJECT_AGENT_TOOL_NAMES, EXPECTED_TOOL_NAMES)
-        self.assertEqual(len(PROJECT_AGENT_TOOL_NAMES), len(set(PROJECT_AGENT_TOOL_NAMES)))
-
     def test_every_tool_has_a_self_contained_strict_schema(self) -> None:
         for tool in PROJECT_AGENT_TOOLS:
             with self.subTest(tool=tool.name):

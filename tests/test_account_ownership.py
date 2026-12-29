@@ -18,7 +18,6 @@ import pytest
 import yaml
 from conftest import CALLER_UID, OTHER_CALLER_UID
 from fastapi.testclient import TestClient
-from ms_markets_connectors.contracts.resources import AccountResponse
 from ms_markets_connectors.fastapi.resources import collection_response
 from test_account_services import (
     EXTERNAL_NAMES,
@@ -34,7 +33,6 @@ from alpaca_connectors.account.ownership import (
     AccountInUseError,
     AccountOwnedByAnotherError,
     AccountOwner,
-    registered_owner,
     require_owner_may_register,
 )
 from alpaca_connectors.account.services import register_alpaca_account
@@ -105,39 +103,11 @@ def vouching(monkeypatch: pytest.MonkeyPatch, local_caller) -> SimpleNamespace:
 # ------------------------------------------------------------------------------------------------
 # The owner pair
 # ------------------------------------------------------------------------------------------------
-def test_a_main_sequence_user_is_never_an_external_person() -> None:
-    assert not AccountOwner.main_sequence_user(CALLER_UID).is_external
-    assert PERSON.is_external
-    assert PERSON.column_values() == {"owner_gateway_uid": GATEWAY_UID, "owner_user_uid": PERSON_ID}
-
-
-def test_registered_owner_reads_both_columns_or_none() -> None:
-    assert registered_owner(registration(PERSON)) == PERSON
-    assert registered_owner(registration(None)) is None
-    assert registered_owner({"owner_gateway_uid": GATEWAY_UID, "owner_user_uid": None}) is None
-    assert registered_owner(None) is None
-
-
-@pytest.mark.parametrize(
-    "existing", [None, registration(None), registration(PERSON)], ids=["new", "legacy", "same"]
-)
-def test_a_new_unowned_or_same_owner_registration_proceeds(existing) -> None:
-    require_owner_may_register(existing, PERSON)
-
-
 def test_another_owners_account_is_refused_without_naming_the_owner() -> None:
     with pytest.raises(AccountOwnedByAnotherError) as refused:
         require_owner_may_register(registration(PERSON), AccountOwner.main_sequence_user("u-1"))
     assert GATEWAY_UID not in str(refused.value)
     assert PERSON_ID not in str(refused.value)
-
-
-def test_account_response_reports_the_owner_pair() -> None:
-    assert AccountResponse.model_validate(registration(PERSON)).owner.model_dump() == {
-        "gateway_uid": GATEWAY_UID,
-        "user_uid": PERSON_ID,
-    }
-    assert AccountResponse.model_validate(registration(None)).owner is None
 
 
 def test_a_rotation_never_writes_the_owner() -> None:

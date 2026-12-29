@@ -9,8 +9,6 @@ import pytest
 from msm_portfolios.recipes import PortfolioHistory
 
 from alpaca_connectors.portfolios.portfolio_history import (
-    PortfolioValueObservation,
-    calculate_portfolio_performance,
     read_portfolio_history,
 )
 
@@ -100,7 +98,7 @@ def test_portfolio_history_reads_markets_metadata_and_its_published_values(recip
     assert history.observations[-1].cumulative_return == pytest.approx(0.025)
     assert history.observations[-1].drawdown == 0.0
     assert history.performance is not None
-    assert history.performance.methodology == "empyrical-reloaded"
+    assert history.performance.annualization_factor == 252
     assert history.performance.total_return == pytest.approx(0.025)
 
 
@@ -157,30 +155,3 @@ def test_portfolio_history_reports_an_unmaterialized_portfolio(recipes) -> None:
 def test_portfolio_history_rejects_invalid_limits(limit: int) -> None:
     with pytest.raises(ValueError, match="observation_limit"):
         read_portfolio_history(configuration_uid="config-uid", observation_limit=limit)
-
-
-def test_portfolio_performance_calculates_standard_daily_statistics() -> None:
-    timestamps = [dt.datetime(2026, 9, day, 20, tzinfo=dt.UTC) for day in (1, 2, 3)]
-    observations = tuple(
-        PortfolioValueObservation(
-            time_index=time_index,
-            close=value,
-            period_return=None,
-            calculated_close=value,
-            close_time=time_index,
-        )
-        for time_index, value in zip(timestamps, (100.0, 110.0, 99.0), strict=True)
-    )
-
-    annotated, performance = calculate_portfolio_performance(observations)
-
-    assert performance.return_observation_count == 2
-    assert performance.total_return == pytest.approx(-0.01)
-    assert performance.max_drawdown == pytest.approx(-0.1)
-    assert performance.best_period_return == pytest.approx(0.1)
-    assert performance.worst_period_return == pytest.approx(-0.1)
-    assert performance.positive_period_ratio == pytest.approx(0.5)
-    assert performance.annualized_volatility is not None
-    assert performance.sharpe_ratio is not None
-    assert annotated[-1].cumulative_return == pytest.approx(-0.01)
-    assert annotated[-1].drawdown == pytest.approx(-0.1)

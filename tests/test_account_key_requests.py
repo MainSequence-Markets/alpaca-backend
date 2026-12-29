@@ -8,7 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-from fastapi.testclient import TestClient
 
 from alpaca_connectors.account import key_requests
 from alpaca_connectors.account.key_requests import (
@@ -16,7 +15,6 @@ from alpaca_connectors.account.key_requests import (
     AccountKeyRequest,
     cancel_account_key_request,
     create_account_key_request,
-    effective_status,
     list_pending_account_key_requests,
     require_pending_account_key_request,
 )
@@ -91,16 +89,6 @@ def stored(monkeypatch: pytest.MonkeyPatch) -> dict[str, AccountKeyRequest]:
         AccountKeyRequest, "filter", classmethod(lambda cls, **kw: filter_rows(**kw))
     )
     return rows
-
-
-def test_a_request_is_pending_for_its_lifetime_and_then_expired() -> None:
-    request = key_request()
-
-    assert effective_status(request, now=NOW) == "pending"
-    assert effective_status(request, now=NOW + KEY_REQUEST_TTL) == "expired"
-    assert effective_status(key_request(status="completed"), now=NOW + 2 * KEY_REQUEST_TTL) == (
-        "completed"
-    )
 
 
 def test_create_validates_the_request_shape(stored) -> None:

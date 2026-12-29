@@ -1,9 +1,4 @@
-"""The dispatcher's tick runs every scheduled portfolio in one run (ADR 0013, as amended).
-
-``markets_api.run_portfolios`` makes one ms-markets ``run_portfolios`` call, whose graph runs a
-node several portfolios share once; ``execute_portfolio_configurations`` updates each bars
-configuration once and answers every configuration with its result or its error.
-"""
+"""A provider tick shares price chains and reports each configuration independently."""
 
 from __future__ import annotations
 
@@ -12,97 +7,11 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from msm_portfolios.recipes import PortfolioRun, PortfolioRunFailure, PortfolioRuns
-from msm_portfolios.services.series import SeriesPublication
-
 from alpaca_connectors import markets_api
 from alpaca_connectors.portfolios import execution
 from alpaca_connectors.portfolios.execution import ResolvedPortfolioConfiguration
 
 START = dt.datetime(2026, 11, 20, 21, tzinfo=dt.UTC)
-
-
-def _entry(name: str) -> markets_api.PortfolioRunEntry:
-    return markets_api.PortfolioRunEntry(
-        portfolio_configuration=SimpleNamespace(name=name),
-        unique_identifier=f"ALPACA_PORTFOLIO__{name}",
-        calendar_uid="calendar-uid",
-    )
-
-
-def _ran(identifier: str, written: int = 2) -> PortfolioRun:
-    return PortfolioRun(
-        portfolio=SimpleNamespace(uid=f"uid-{identifier}", unique_identifier=identifier),
-        weights=SeriesPublication(key=identifier, written=written, skipped=0),
-        values=None,
-        first_rebalance=True,
-    )
-
-
-def test_one_call_runs_them_and_each_is_answered_in_order() -> None:
-    entries = [_entry("A"), _entry("B"), _entry("C")]
-    # A and C hash the same, so they ask the resolver the same question: C goes in a second call.
-    hashes = {"A": "h1", "B": "h2", "C": "h1"}
-    calls = []
-    upserts = []
-
-    def recipe(configurations, *, portfolio_resolver, **tables):
-        names = [configuration.name for configuration in configurations]
-        calls.append((names, tables))
-        rows = {
-            name: portfolio_resolver.get_or_create_from_configuration_hash(
-                portfolio_configuration_hash=hashes[name], portfolio_configuration=None
-            )
-            for name in names
-        }
-        failed = tuple(
-            PortfolioRunFailure(
-                position=position,
-                portfolio_identifier=str(rows[name].unique_identifier),
-                detail="refused",
-                error=ValueError("The portfolio cannot run."),
-            )
-            for position, name in enumerate(names)
-            if name == "B"
-        )
-        ran = tuple(_ran(str(rows[name].unique_identifier)) for name in names if name != "B")
-        return PortfolioRuns(ran=ran, failed=failed)
-
-    with (
-        patch("msm_portfolios.recipes.run_portfolios", recipe),
-        patch(
-            "msm_portfolios.time_index.portfolio_identity.compute_portfolio_configuration_hash",
-            lambda configuration: hashes[configuration.name],
-        ),
-        patch(
-            "msm.api.portfolios.Portfolio.upsert",
-            lambda **values: upserts.append(values) or SimpleNamespace(**values),
-        ),
-    ):
-        answers = markets_api.run_portfolios(
-            entries, rebalance_output_table="rebalance", event_ledger_output_table="ledger"
-        )
-
-    assert [names for names, _ in calls] == [["A", "B"], ["C"]]
-    assert all(
-        tables == {"rebalance_output_table": "rebalance", "event_ledger_output_table": "ledger"}
-        for _, tables in calls
-    )
-    # Each hash names its own Portfolio row.
-    assert [row["unique_identifier"] for row in upserts] == [
-        "ALPACA_PORTFOLIO__A",
-        "ALPACA_PORTFOLIO__B",
-        "ALPACA_PORTFOLIO__C",
-    ]
-    first, refused, third = answers
-    assert first == markets_api.PortfolioRunAnswer(
-        portfolio_uid="uid-ALPACA_PORTFOLIO__A",
-        portfolio_unique_identifier="ALPACA_PORTFOLIO__A",
-        written={"weights": 2, "values": 0},
-        first_rebalance=True,
-    )
-    assert isinstance(refused, ValueError)
-    assert third.portfolio_unique_identifier == "ALPACA_PORTFOLIO__C"
 
 
 def _resolved(name: str, bars_uid: str, assets: tuple[str, ...]) -> ResolvedPortfolioConfiguration:

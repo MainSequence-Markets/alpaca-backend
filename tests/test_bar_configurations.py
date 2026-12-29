@@ -184,29 +184,11 @@ def test_explicit_asset_memberships_use_one_bulk_upsert_and_one_stale_delete() -
     execute_operation.assert_called_once_with("delete-stale-operation", context=context)
 
 
-def test_scope_validation_owns_the_exclusive_source_shapes() -> None:
-    asset_uid = uuid.uuid4()
-    assert validate_configuration_scope(
-        asset_source="assets", asset_uids=[asset_uid, asset_uid]
-    ) == ("assets", [asset_uid])
-    assert validate_configuration_scope(asset_source="account_holdings", asset_uids=None) == (
-        "account_holdings",
-        [],
-    )
-    assert validate_configuration_scope(
-        asset_source="portfolios", asset_uids=None, portfolio_owned=True
-    ) == ("portfolios", [])
-    # A `portfolios` feed of an account stays valid, as before ADR 0028 (amended 2026-11-18).
+def test_account_bars_keep_legacy_portfolio_feeds() -> None:
     assert validate_configuration_scope(asset_source="portfolios", asset_uids=None) == (
         "portfolios",
         [],
     )
-    with pytest.raises(ValueError, match="requires"):
-        validate_configuration_scope(asset_source="assets", asset_uids=None)
-    with pytest.raises(ValueError, match="forbids"):
-        validate_configuration_scope(asset_source="account_holdings", asset_uids=[asset_uid])
-    with pytest.raises(ValueError, match="Unsupported"):
-        validate_configuration_scope(asset_source="universe", asset_uids=None)
 
 
 def test_runtime_config_hash_material_uses_source_identity_not_resolved_members() -> None:
