@@ -59,7 +59,7 @@ requires-dist = [
     { name = "mkdocs", specifier = ">=1.6.1" },
     { name = "mkdocs-material", specifier = ">=9.7.6" },
     { name = "ms-markets", extras = ["portfolios"], specifier = ">=6.6.3" },
-    { name = "ms-markets-connectors", extras = ["fastapi", "portfolios"], url = "https://github.com/MainSequence-Markets/ms-markets-connectors/releases/download/v0.1.0/ms_markets_connectors-0.1.0-py3-none-any.whl" },
+    { name = "ms-markets-connectors", extras = ["fastapi", "portfolios"], specifier = ">=0.1.0,<0.2" },
     { name = "ms-tau-sdk", specifier = ">=3.0.11,<4" },
     { name = "uvicorn", specifier = ">=0.52.4,<0.53" },
 ]
@@ -1021,14 +1021,15 @@ portfolios = [
 [[package]]
 name = "ms-markets-connectors"
 version = "0.1.0"
-source = { url = "https://github.com/MainSequence-Markets/ms-markets-connectors/releases/download/v0.1.0/ms_markets_connectors-0.1.0-py3-none-any.whl" }
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mainsequence-command-center" },
     { name = "ms-markets" },
     { name = "pydantic" },
 ]
+sdist = { url = "https://files.pythonhosted.org/packages/0e/81/e84de4763c083dce251c25da80a6f5e53dbadd3f576136cd9514fb6c28ee/ms_markets_connectors-0.1.0.tar.gz", hash = "sha256:aeadd11971fb0e17ed4736b9f36f80fb524c3b301216af79381c691d8a9f8480", size = 123804, upload-time = "2026-12-29T11:14:00.532Z" }
 wheels = [
-    { url = "https://github.com/MainSequence-Markets/ms-markets-connectors/releases/download/v0.1.0/ms_markets_connectors-0.1.0-py3-none-any.whl", hash = "sha256:266873afb5ea970a91489ace481e7d9c9bd67687344936046bc19c74de1bd8bb" },
+    { url = "https://files.pythonhosted.org/packages/5b/42/24ff96336129289d6c8f8efe2fe2a359e972ddc02f2c57fc2c0006e0e6c7/ms_markets_connectors-0.1.0-py3-none-any.whl", hash = "sha256:266873afb5ea970a91489ace481e7d9c9bd67687344936046bc19c74de1bd8bb", size = 57726, upload-time = "2026-12-29T11:13:59.203Z" },
 ]
 
 [package.optional-dependencies]
@@ -1042,22 +1043,6 @@ portfolios = [
     { name = "numpy" },
     { name = "pandas" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "empyrical-reloaded", marker = "extra == 'portfolios'", specifier = ">=0.5.12" },
-    { name = "fastapi", marker = "extra == 'fastapi'", specifier = ">=0.135,<1" },
-    { name = "httpx", marker = "extra == 'testing'", specifier = ">=0.28" },
-    { name = "mainsequence-command-center", specifier = ">=0.1.0,<0.2" },
-    { name = "mainsequence-command-center", extras = ["fastapi"], marker = "extra == 'fastapi'", specifier = ">=0.1.0,<0.2" },
-    { name = "ms-markets", specifier = ">=6.6.0,<7" },
-    { name = "ms-markets", extras = ["portfolios"], marker = "extra == 'portfolios'", specifier = ">=6.6.0,<7" },
-    { name = "numpy", marker = "extra == 'portfolios'", specifier = ">=2" },
-    { name = "pandas", marker = "extra == 'portfolios'", specifier = ">=2" },
-    { name = "pydantic", specifier = ">=2.12.2,<3" },
-    { name = "pytest", marker = "extra == 'testing'", specifier = ">=8" },
-]
-provides-extras = ["fastapi", "portfolios", "testing"]
 
 [[package]]
 name = "ms-tau-sdk"

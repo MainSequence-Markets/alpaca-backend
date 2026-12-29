@@ -94,7 +94,3 @@ dev = [
     "pytest>=9.1.1",
     "ruff>=0.16.5",
 ]
-
-# The verified release wheel supplies the same package until PyPI trusted publishing is active.
-[tool.uv.sources]
-ms-markets-connectors = { url = "https://github.com/MainSequence-Markets/ms-markets-connectors/releases/download/v0.1.0/ms_markets_connectors-0.1.0-py3-none-any.whl" }

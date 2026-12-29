@@ -222,7 +222,7 @@ ms-markets==6.6.3
     # via
     #   alpaca-connectors
     #   ms-markets-connectors
-ms-markets-connectors @ https://github.com/MainSequence-Markets/ms-markets-connectors/releases/download/v0.1.0/ms_markets_connectors-0.1.0-py3-none-any.whl
+ms-markets-connectors==0.1.0
     # via alpaca-connectors
 ms-tau-sdk==3.0.11
     # via alpaca-connectors
