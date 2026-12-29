@@ -176,6 +176,10 @@ def test_every_json_parameter_is_typed_json(postgresql) -> None:
 
 
 def test_an_account_sync_is_recorded_and_succeeds(postgresql) -> None:
+    from mainsequence_command_center import OperationStep
+    from ms_markets_connectors.contracts.account_sync import AccountSyncResult
+    from ms_markets_connectors.services.sync import ALLOCATE_STEP, SIZE_STEP
+
     from alpaca_connectors.operations.account_sync import (
         AccountSyncOperationTable,
         get_account_sync_operation,
@@ -186,19 +190,26 @@ def test_an_account_sync_is_recorded_and_succeeds(postgresql) -> None:
     account_uid = str(uuid.uuid4())
     started = start_account_sync_operation(account_uid=account_uid, owner=_sync_owner())
     assert started.status == "running"
-    assert [step.status for step in started.steps] == ["running"]
     steps, kind = postgresql.stored(AccountSyncOperationTable, str(started.uid), "steps")
     assert kind == "array"
-    assert steps[0]["key"] == "capture_holdings" and steps[0]["status"] == "running"
+    assert [OperationStep.model_validate(row) for row in steps] == started.steps
     request, kind = postgresql.stored(AccountSyncOperationTable, str(started.uid), "request")
     assert (request, kind) == ({"account_uid": account_uid}, "object")
 
-    result = {"account_uid": account_uid, "holdings_set_uid": str(uuid.uuid4()), "rows": 3}
-    finished = succeed_account_sync_operation(started, result=result)
+    result = AccountSyncResult(
+        account_uid=account_uid,
+        holdings_set_uid=str(uuid.uuid4()),
+        time_index=started.created_at,
+        holdings_rows=3,
+    ).model_dump(mode="json")
+    finished = succeed_account_sync_operation(
+        started, result=result, skipped=(SIZE_STEP, ALLOCATE_STEP)
+    )
     assert finished.status == "succeeded"
-    assert [step.status for step in finished.steps] == ["succeeded"]
     steps, kind = postgresql.stored(AccountSyncOperationTable, str(started.uid), "steps")
-    assert kind == "array" and steps[0]["status"] == "succeeded"
+    assert kind == "array"
+    assert [OperationStep.model_validate(row) for row in steps] == finished.steps
+    assert steps[0]["status"] == "succeeded"
     assert get_account_sync_operation(started.uid).result == result
 
 
