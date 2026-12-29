@@ -16,7 +16,12 @@ import datetime as dt
 import uuid
 from typing import ClassVar, Literal
 
-from ms_markets_connectors.services.keys import _aware
+from ms_markets_connectors.services import key_requests as _shared_key_requests
+from ms_markets_connectors.services.key_requests import (
+    KEY_REQUEST_TTL,
+    KeyRequestAction,
+    KeyRequestStatus,
+)
 from ms_markets_connectors.services.keys import (
     describe_account_key_request as describe_account_key_request,
 )
@@ -32,13 +37,8 @@ from alpaca_connectors.account import ALPACA_ENVIRONMENTS
 from alpaca_connectors.base import ProjectBase
 from alpaca_connectors.metatables import AlpacaMarketsMetaTableMixin, ProjectStorageNameMixin
 
-KeyRequestAction = Literal["register", "rotate"]
-KeyRequestStatus = Literal["pending", "completed", "cancelled", "expired"]
-
 UTC = dt.timezone.utc
 # How long the person has to enter the keys on the site.
-KEY_REQUEST_TTL = dt.timedelta(hours=1)
-KEY_REQUEST_ACTIONS: tuple[KeyRequestAction, ...] = ("register", "rotate")
 
 
 def utc_now() -> dt.datetime:
@@ -189,38 +189,24 @@ def create_account_key_request(
     account_uid: str | None = None,
     now: dt.datetime | None = None,
 ) -> AccountKeyRequest:
-    """Store a pending request for ``requester_uid`` to enter keys on the Alpaca site."""
-    if not requester_uid:
-        raise ValueError("A key request needs the person it belongs to.")
-    if action not in KEY_REQUEST_ACTIONS:
-        raise ValueError(f"action must be one of: {', '.join(KEY_REQUEST_ACTIONS)}.")
-    if environment not in ALPACA_ENVIRONMENTS:
-        raise ValueError(f"environment must be one of: {', '.join(ALPACA_ENVIRONMENTS)}.")
-    if action == "rotate" and not account_uid:
-        raise ValueError("A key rotation request needs the account whose keys it replaces.")
-    if action == "register" and account_uid:
-        raise ValueError("A registration request cannot name an existing account.")
-    created_at = now or utc_now()
-    _start_engine()
-    return AccountKeyRequest.create(
-        {
-            "uid": new_markets_uid(),
-            "requester_uid": requester_uid,
-            "action": action,
-            "account_name": account_name,
-            "environment": environment,
-            "account_uid": account_uid,
-            "status": "pending",
-            "created_at": created_at,
-            "expires_at": created_at + KEY_REQUEST_TTL,
-            "completed_at": None,
-        }
+    return _shared_key_requests.create_account_key_request(
+        requester_uid=requester_uid,
+        action=action,
+        environment=environment,
+        account_name=account_name,
+        account_uid=account_uid,
+        now=now,
+        environments=ALPACA_ENVIRONMENTS,
+        AccountKeyRequestType=AccountKeyRequest,
+        start_engine=_start_engine,
+        provider_utc_now=utc_now,
     )
 
 
 def get_account_key_request(request_uid: uuid.UUID | str) -> AccountKeyRequest | None:
-    _start_engine()
-    return AccountKeyRequest.get_by_uid(request_uid)
+    return _shared_key_requests.get_account_key_request(
+        request_uid, AccountKeyRequestType=AccountKeyRequest, start_engine=_start_engine
+    )
 
 
 def get_own_account_key_request(
@@ -228,14 +214,11 @@ def get_own_account_key_request(
     *,
     requester_uid: str,
 ) -> AccountKeyRequest:
-    """Return the request when it belongs to ``requester_uid``.
-
-    Another person's request is reported exactly like a missing one, so a UID reveals nothing.
-    """
-    request = get_account_key_request(request_uid)
-    if request is None or request.requester_uid != requester_uid:
-        raise LookupError(f"Account key request {request_uid!s} does not exist.")
-    return request
+    return _shared_key_requests.get_own_account_key_request(
+        request_uid,
+        requester_uid=requester_uid,
+        provider_get_account_key_request=get_account_key_request,
+    )
 
 
 def list_pending_account_key_requests(
@@ -243,12 +226,13 @@ def list_pending_account_key_requests(
     *,
     now: dt.datetime | None = None,
 ) -> list[AccountKeyRequest]:
-    """The person's pending, unexpired requests, newest first."""
-    _start_engine()
-    current = now or utc_now()
-    rows = AccountKeyRequest.filter(requester_uid=requester_uid, status="pending")
-    pending = [row for row in rows if effective_status(row, now=current) == "pending"]
-    return sorted(pending, key=lambda row: _aware(row.created_at), reverse=True)
+    return _shared_key_requests.list_pending_account_key_requests(
+        requester_uid,
+        now=now,
+        AccountKeyRequestType=AccountKeyRequest,
+        start_engine=_start_engine,
+        provider_utc_now=utc_now,
+    )
 
 
 def require_pending_account_key_request(
@@ -260,20 +244,15 @@ def require_pending_account_key_request(
     account_uid: str | None = None,
     now: dt.datetime | None = None,
 ) -> AccountKeyRequest:
-    """Check that a submission may complete the request, before anything is written."""
-    request = get_own_account_key_request(request_uid, requester_uid=requester_uid)
-    status = effective_status(request, now=now)
-    if status != "pending":
-        raise ValueError(f"Account key request {request_uid!s} is {status}.")
-    if request.action != action:
-        raise ValueError(f"Account key request {request_uid!s} is for {request.action}.")
-    if environment is not None and request.environment != environment:
-        raise ValueError(
-            f"Account key request {request_uid!s} is for a {request.environment} account."
-        )
-    if action == "rotate" and request.account_uid != account_uid:
-        raise ValueError(f"Account key request {request_uid!s} is for another account.")
-    return request
+    return _shared_key_requests.require_pending_account_key_request(
+        request_uid,
+        requester_uid=requester_uid,
+        action=action,
+        environment=environment,
+        account_uid=account_uid,
+        now=now,
+        provider_get_own_account_key_request=get_own_account_key_request,
+    )
 
 
 def complete_account_key_request(
@@ -282,9 +261,12 @@ def complete_account_key_request(
     account_uid: str,
     now: dt.datetime | None = None,
 ) -> AccountKeyRequest:
-    return AccountKeyRequest.update(
+    return _shared_key_requests.complete_account_key_request(
         request_uid,
-        {"status": "completed", "account_uid": account_uid, "completed_at": now or utc_now()},
+        account_uid=account_uid,
+        now=now,
+        AccountKeyRequestType=AccountKeyRequest,
+        provider_utc_now=utc_now,
     )
 
 
@@ -294,14 +276,13 @@ def cancel_account_key_request(
     requester_uid: str,
     now: dt.datetime | None = None,
 ) -> AccountKeyRequest:
-    """Cancel the person's own pending request; a finished request is left as it is."""
-    request = get_own_account_key_request(request_uid, requester_uid=requester_uid)
-    status = effective_status(request, now=now)
-    if status != "pending":
-        raise ValueError(f"Account key request {request_uid!s} is {status}.")
-    return AccountKeyRequest.update(
+    return _shared_key_requests.cancel_account_key_request(
         request_uid,
-        {"status": "cancelled", "completed_at": now or utc_now()},
+        requester_uid=requester_uid,
+        now=now,
+        AccountKeyRequestType=AccountKeyRequest,
+        provider_utc_now=utc_now,
+        provider_get_own_account_key_request=get_own_account_key_request,
     )
 
 

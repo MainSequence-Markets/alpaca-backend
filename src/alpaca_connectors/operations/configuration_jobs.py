@@ -18,9 +18,20 @@ from __future__ import annotations
 
 import argparse
 import os
-from collections.abc import Iterable, Iterator, Sequence
-from typing import Any, Literal
+from collections.abc import Iterable, Sequence
+from typing import Any
 
+from ms_markets_connectors.operations import configuration_jobs as _shared_configuration_jobs
+from ms_markets_connectors.operations.configuration_jobs import (
+    RUN_SCAN_LIMIT,
+    SCHEDULED_ARGUMENT,
+    ConfigurationKind,
+    _active_configuration_uids,  # noqa: F401
+    _start_run,  # noqa: F401
+)
+from ms_markets_connectors.operations.configuration_jobs import (
+    RUNNING_JOB_STATUSES as RUNNING_JOB_STATUSES,
+)
 from ms_markets_connectors.operations.jobs import ConfigurationJobRun as ConfigurationJobRun
 from ms_markets_connectors.operations.jobs import ConfigurationJobSpec as ConfigurationJobSpec
 from ms_markets_connectors.operations.jobs import ConfigurationJobState as ConfigurationJobState
@@ -28,11 +39,8 @@ from ms_markets_connectors.operations.jobs import (
     ConfigurationJobSubmission as ConfigurationJobSubmission,
 )
 from ms_markets_connectors.operations.jobs import (
-    _canonical_uid,
     _configuration_uid_argument,
-    _image_ready,
-    _shape_run,
-    _status,
+    _shape_run,  # noqa: F401
 )
 from ms_markets_connectors.operations.jobs import (
     configuration_command_args as configuration_command_args,
@@ -49,8 +57,6 @@ from alpaca_connectors.portfolios.configurations import (
     scheduled_portfolio_configurations,
 )
 
-ConfigurationKind = Literal["portfolio"]
-
 WORKFLOW_PATH = ".mainsequence/workflows/alpaca-connectors-api.yaml"
 PORTFOLIO_JOB_NAME = "Alpaca Portfolio"
 ALPACA_PORTFOLIO_EXECUTION_PATH = "src/jobs/run_alpaca_portfolio.py"
@@ -58,10 +64,7 @@ PORTFOLIO_DISPATCHER_JOB_NAME = "Alpaca Portfolio Dispatcher"
 ALPACA_PORTFOLIO_DISPATCHER_EXECUTION_PATH = "src/jobs/dispatch_alpaca_portfolio.py"
 from ms_markets_connectors.operations.jobs import CONFIGURATION_UID_ARGUMENT
 
-SCHEDULED_ARGUMENT = "--scheduled"
-RUNNING_JOB_STATUSES = frozenset({"PENDING", "QUEUED", "RUNNING", "STARTED"})
 # Newest runs read when mapping runs to configurations; the backend lists newest first.
-RUN_SCAN_LIMIT = 500
 
 
 JOB_SPECS: dict[str, ConfigurationJobSpec] = {
@@ -80,151 +83,79 @@ JOB_SPECS: dict[str, ConfigurationJobSpec] = {
 def _resolve_declared_job(name: str, execution_path: str) -> Any | None:
     from alpaca_connectors.operations.platform_jobs import PlatformJob
 
-    jobs = list(PlatformJob.filter(name=name, timeout=60))
-    if not jobs:
-        return None
-    if len(jobs) > 1:
-        raise RuntimeError(f"More than one branch Job is named {name!r}.")
-    job = jobs[0]
-    if job.execution_path != execution_path:
-        raise RuntimeError(f"The {name!r} Job does not run {execution_path!r}.")
-    return job
+    return _shared_configuration_jobs._resolve_declared_job(
+        name, execution_path, PlatformJob=PlatformJob
+    )
 
 
 def resolve_configuration_job(kind: ConfigurationKind) -> Any | None:
-    """Return this branch's declared Job for ``kind``, or None until a push creates it."""
-    spec = JOB_SPECS[kind]
-    return _resolve_declared_job(spec.name, spec.execution_path)
+    return _shared_configuration_jobs.resolve_configuration_job(
+        kind, job_specs=JOB_SPECS, resolve_declared_job=_resolve_declared_job
+    )
 
 
 def resolve_dispatcher_job(kind: ConfigurationKind) -> Any | None:
-    """Return the dispatcher that holds the schedule of ``kind``, or None until a push creates it."""
-    spec = JOB_SPECS[kind]
-    return _resolve_declared_job(spec.dispatcher_name, spec.dispatcher_execution_path)
+    return _shared_configuration_jobs.resolve_dispatcher_job(
+        kind, job_specs=JOB_SPECS, resolve_declared_job=_resolve_declared_job
+    )
 
 
 def require_configuration_job(kind: ConfigurationKind) -> Any:
-    """Return the declared Job for ``kind`` once it exists and its image is ready."""
-    spec = JOB_SPECS[kind]
-    job = resolve_configuration_job(kind)
-    if job is None:
-        raise ValueError(
-            f"The {spec.name!r} Job does not exist on this branch yet; a push of "
-            f"{WORKFLOW_PATH} creates it."
-        )
-    if not _image_ready(job):
-        raise ValueError(f"The {spec.name!r} Job image is not ready.")
-    return job
-
-
-def _recent_job_runs(job_uid: Any) -> Iterator[Any]:
-    from mainsequence.client import JobRun
-
-    return JobRun.iter_filter(job__uid=str(job_uid), max_items=RUN_SCAN_LIMIT, timeout=60)
-
-
-def _latest_runs(
-    job: Any, wanted: set[str], kind: ConfigurationKind
-) -> dict[str, ConfigurationJobRun]:
-    latest: dict[str, ConfigurationJobRun] = {}
-    if not wanted:
-        return latest
-    for run in _recent_job_runs(job.uid):
-        for configuration_uid in configuration_uids_from_command_args(run.command_args):
-            if configuration_uid in wanted and configuration_uid not in latest:
-                latest[configuration_uid] = _shape_run(
-                    run, kind, for_configuration=configuration_uid
-                )
-        if len(latest) == len(wanted):
-            break
-    return latest
+    return _shared_configuration_jobs.require_configuration_job(
+        kind,
+        job_specs=JOB_SPECS,
+        workflow_path=WORKFLOW_PATH,
+        provider_resolve_configuration_job=resolve_configuration_job,
+    )
 
 
 def configuration_job_state(
     kind: ConfigurationKind, configuration_uids: Iterable[Any]
 ) -> ConfigurationJobState:
-    """Resolve the kind's Job, its dispatcher and the newest run of each listed configuration."""
-    wanted = {_canonical_uid(value, label="Configuration UID") for value in configuration_uids}
-    job = resolve_configuration_job(kind)
-    latest = _latest_runs(job, wanted, kind) if job is not None else {}
-    return ConfigurationJobState(
-        job=job, latest_runs=latest, dispatcher=resolve_dispatcher_job(kind)
+    return _shared_configuration_jobs.configuration_job_state(
+        kind,
+        configuration_uids,
+        provider_resolve_configuration_job=resolve_configuration_job,
+        provider_resolve_dispatcher_job=resolve_dispatcher_job,
     )
 
 
 def list_configuration_runs(
     configuration: Any, *, kind: ConfigurationKind, limit: int = 25
 ) -> list[ConfigurationJobRun]:
-    """Return the configuration's newest runs, newest first."""
-    job = resolve_configuration_job(kind)
-    if job is None:
-        return []
-    target = _canonical_uid(configuration.uid, label="Configuration UID")
-    result: list[ConfigurationJobRun] = []
-    for run in _recent_job_runs(job.uid):
-        if target in configuration_uids_from_command_args(run.command_args):
-            result.append(_shape_run(run, kind, for_configuration=target))
-            if len(result) >= limit:
-                break
-    return result
+    return _shared_configuration_jobs.list_configuration_runs(
+        configuration,
+        kind=kind,
+        limit=limit,
+        provider_resolve_configuration_job=resolve_configuration_job,
+    )
 
 
 def list_portfolio_job_runs(
     configuration_uid: Any, *, limit: int = 25
 ) -> list[ConfigurationJobRun]:
-    configuration = get_portfolio_configuration(configuration_uid)
-    if configuration is None:
-        raise LookupError(f"Portfolio configuration {configuration_uid!s} does not exist.")
-    return list_configuration_runs(configuration, kind="portfolio", limit=limit)
+    return _shared_configuration_jobs.list_portfolio_job_runs(
+        configuration_uid,
+        limit=limit,
+        get_portfolio_configuration=get_portfolio_configuration,
+        provider_list_configuration_runs=list_configuration_runs,
+    )
 
 
 def get_configuration_job_run(job_run_uid: Any) -> ConfigurationJobRun | None:
-    """Return a run of this branch's portfolio Job, or None for any other run."""
-    from mainsequence.client import JobRun
-
-    rows = list(JobRun.filter(uid=_canonical_uid(job_run_uid, label="JobRun UID"), timeout=60))
-    if not rows:
-        return None
-    if len(rows) > 1:
-        raise RuntimeError(f"JobRun {job_run_uid!s} resolved more than once.")
-    run = rows[0]
-    spec = next((value for value in JOB_SPECS.values() if value.name == run.job_name), None)
-    if spec is None or not run.job_uid:
-        return None
-    job = resolve_configuration_job(spec.kind)
-    if job is None or str(job.uid) != str(run.job_uid):
-        return None
-    return _shape_run(run, spec.kind)
-
-
-def _start_job_run(job: Any, configuration_uids: Sequence[str]) -> tuple[str, str]:
-    """Start one run of ``job`` for these configurations; answer its UID and status."""
-    payload = job.run_job(timeout=60, command_args=configuration_command_args(*configuration_uids))
-    run_uid = payload.get("uid") or payload.get("job_run_uid")
-    if not run_uid:
-        raise RuntimeError("Main Sequence accepted the Job without returning a JobRun UID.")
-    return str(run_uid), _status(payload.get("status"))
-
-
-def _start_run(job: Any, configuration_uid: str) -> ConfigurationJobSubmission:
-    run_uid, status = _start_job_run(job, [configuration_uid])
-    return ConfigurationJobSubmission(configuration_uid, str(job.uid), run_uid, status)
+    return _shared_configuration_jobs.get_configuration_job_run(
+        job_run_uid,
+        job_specs=JOB_SPECS,
+        provider_resolve_configuration_job=resolve_configuration_job,
+    )
 
 
 def launch_configuration_job(
     configuration: Any, *, kind: ConfigurationKind
 ) -> ConfigurationJobSubmission:
-    """Start one run of the kind's Job for ``configuration``."""
-    job = require_configuration_job(kind)
-    configuration_uid = _canonical_uid(configuration.uid, label="Configuration UID")
-    latest = _latest_runs(job, {configuration_uid}, kind).get(configuration_uid)
-    if latest is not None and latest.status in RUNNING_JOB_STATUSES:
-        raise ValueError(f"{kind.title()} configuration already has a pending or running JobRun.")
-    return _start_run(job, configuration_uid)
-
-
-def _blocked(preflight: Any) -> ValueError:
-    return ValueError("Portfolio preflight is blocked: " + "; ".join(preflight.blockers))
+    return _shared_configuration_jobs.launch_configuration_job(
+        configuration, kind=kind, provider_require_configuration_job=require_configuration_job
+    )
 
 
 def require_portfolio_preflight(
@@ -233,18 +164,14 @@ def require_portfolio_preflight(
     configuration: Any = None,
     held: Any = None,
 ) -> None:
-    """Raise ValueError naming the blockers when the portfolio cannot run.
-
-    A caller that holds the configuration, or inputs it just wrote (``HeldPortfolioInputs``),
-    passes them and they are not read again (issue #46).
-    """
     from alpaca_connectors.portfolios.execution import preflight_portfolio_configuration
 
-    preflight = preflight_portfolio_configuration(
-        configuration_uid, configuration=configuration, held=held
+    return _shared_configuration_jobs.require_portfolio_preflight(
+        configuration_uid,
+        configuration=configuration,
+        held=held,
+        preflight_portfolio_configuration=preflight_portfolio_configuration,
     )
-    if not preflight.allowed:
-        raise _blocked(preflight)
 
 
 def launch_portfolio_job(
@@ -253,51 +180,24 @@ def launch_portfolio_job(
     configuration: Any = None,
     held: Any = None,
 ) -> ConfigurationJobSubmission:
-    """Start one portfolio run once its preflight allows it.
-
-    The configuration is read once, unless the caller holds it (a create that starts its first
-    run passes it and what it wrote, ``held``).
-    """
-    if configuration is None:
-        configuration = get_portfolio_configuration(configuration_uid)
-    if configuration is None:
-        raise LookupError(f"Portfolio configuration {configuration_uid!s} does not exist.")
-    require_portfolio_preflight(configuration.uid, configuration=configuration, held=held)
-    return launch_configuration_job(configuration, kind="portfolio")
-
-
-def _active_configuration_uids(job: Any) -> set[str]:
-    active: set[str] = set()
-    for run in _recent_job_runs(job.uid):
-        if _status(run.status) in RUNNING_JOB_STATUSES:
-            active.update(configuration_uids_from_command_args(run.command_args))
-    return active
+    return _shared_configuration_jobs.launch_portfolio_job(
+        configuration_uid,
+        configuration=configuration,
+        held=held,
+        get_portfolio_configuration=get_portfolio_configuration,
+        provider_require_portfolio_preflight=require_portfolio_preflight,
+        provider_launch_configuration_job=launch_configuration_job,
+    )
 
 
 def dispatch_scheduled_configurations(kind: ConfigurationKind) -> dict[str, Any]:
-    """Start one run of the kind's Job for the whole tick: all the dispatcher does.
-
-    The dispatcher's scheduled run calls this; it holds ``runner`` on the kind's Job. A
-    configuration with a pending or running run is skipped, and so is a portfolio whose
-    preflight is blocked. The preflights of all the others read their inputs together, one read
-    per kind, and every configuration they allow goes in one JobRun, which runs them in one
-    ``run_portfolios`` call (ADR 0013, as amended): one start and one drain for the tick, and no
-    run waits for another's update. When that start fails, every one of them is failed.
-    """
     from alpaca_connectors.portfolios.execution import preflight_portfolio_configurations
 
-    job = require_configuration_job(kind)
-    configurations = scheduled_portfolio_configurations()
-    active = _active_configuration_uids(job)
-    from ms_markets_connectors.operations.jobs import dispatch_portfolios
-
-    return dispatch_portfolios(
-        kind=kind,
-        job=job,
-        configurations=configurations,
-        active=active,
-        preflight_many=preflight_portfolio_configurations,
-        start_run=_start_job_run,
+    return _shared_configuration_jobs.dispatch_scheduled_configurations(
+        kind,
+        preflight_portfolio_configurations=preflight_portfolio_configurations,
+        scheduled_portfolio_configurations=scheduled_portfolio_configurations,
+        provider_require_configuration_job=require_configuration_job,
     )
 
 

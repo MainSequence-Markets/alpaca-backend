@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar
 
 from mainsequence_command_center import OperationError, OperationStatus, OperationStep
 from mainsequence_command_center import OperationStepStatus as StepStatus
-from ms_markets_connectors.operations.steps import registration_steps as update_registration_steps
-from msm.api.base import MarketsMetaTableRow, operation_result_rows
+from ms_markets_connectors.operations import registration_records as _shared_registration_records
+from ms_markets_connectors.operations.registration_records import OperationAction
+from msm.api.base import MarketsMetaTableRow
 from msm.base import markets_table_args, new_markets_uid
 from pydantic import ConfigDict
 from sqlalchemy import JSON, DateTime, Index, String
@@ -23,8 +24,6 @@ from sqlalchemy.types import Uuid
 
 from alpaca_connectors.base import ProjectBase
 from alpaca_connectors.metatables import AlpacaMarketsMetaTableMixin, ProjectStorageNameMixin
-
-OperationAction = Literal["plan", "execute"]
 
 UTC = dt.timezone.utc
 
@@ -242,37 +241,18 @@ def create_asset_registration_operation(
     request: dict[str, Any],
     owner_uid: str | None,
 ) -> AssetRegistrationOperation:
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.crud import create_model
-
     from alpaca_connectors.runtime import start_markets_engine
 
-    now = utc_now()
-    values = {
-        "uid": new_markets_uid(),
-        "owner_uid": owner_uid,
-        "action": action,
-        "status": "queued",
-        "current_step": None,
-        "steps": registration_steps(action),
-        "request": request,
-        "result": None,
-        "error": None,
-        "created_at": now,
-        "started_at": None,
-        "updated_at": now,
-        "completed_at": None,
-    }
-    start_markets_engine()
-    runtime = resolve_runtime(
-        models=[AssetRegistrationOperationTable],
-        row_model_name="AssetRegistrationOperation",
+    return _shared_registration_records.create_asset_registration_operation(
+        action=action,
+        request=request,
+        owner_uid=owner_uid,
+        start_markets_engine=start_markets_engine,
+        AssetRegistrationOperationType=AssetRegistrationOperation,
+        AssetRegistrationOperationTableType=AssetRegistrationOperationTable,
+        provider_registration_steps=registration_steps,
+        provider_utc_now=utc_now,
     )
-    result = create_model(runtime.context, model=AssetRegistrationOperationTable, values=values)
-    rows = operation_result_rows(result)
-    if not rows:
-        raise RuntimeError("Asset registration operation create returned no row.")
-    return AssetRegistrationOperation.model_validate(rows[0])
 
 
 def get_asset_registration_operation(
@@ -280,8 +260,11 @@ def get_asset_registration_operation(
 ) -> AssetRegistrationOperation | None:
     from alpaca_connectors.runtime import start_markets_engine
 
-    start_markets_engine()
-    return AssetRegistrationOperation.get_by_uid(operation_uid)
+    return _shared_registration_records.get_asset_registration_operation(
+        operation_uid,
+        start_markets_engine=start_markets_engine,
+        AssetRegistrationOperationType=AssetRegistrationOperation,
+    )
 
 
 def set_asset_registration_step(
@@ -291,28 +274,13 @@ def set_asset_registration_step(
     status: StepStatus,
     message: str | None = None,
 ) -> AssetRegistrationOperation:
-    """Record one step's status on the operation in hand, and answer the row the update returns.
-
-    The run that holds the operation is its only writer, so nothing is read first: each write
-    starts from the row the previous one answered (issue #46). The same holds for
-    ``complete_asset_registration_operation`` and ``fail_asset_registration_operation``.
-    """
-    now = utc_now()
-    return AssetRegistrationOperation.update(
-        operation.uid,
-        {
-            "status": "running" if status in {"running", "succeeded"} else operation.status,
-            "current_step": step_key if status == "running" else None,
-            "steps": update_registration_steps(
-                operation,
-                now=utc_now().isoformat(),
-                step_key=step_key,
-                status=status,
-                message=message,
-            ),
-            "started_at": operation.started_at or now,
-            "updated_at": now,
-        },
+    return _shared_registration_records.set_asset_registration_step(
+        operation,
+        step_key=step_key,
+        status=status,
+        message=message,
+        AssetRegistrationOperationType=AssetRegistrationOperation,
+        provider_utc_now=utc_now,
     )
 
 
@@ -321,17 +289,11 @@ def complete_asset_registration_operation(
     *,
     result: dict[str, Any],
 ) -> AssetRegistrationOperation:
-    now = utc_now()
-    return AssetRegistrationOperation.update(
-        operation.uid,
-        {
-            "status": "succeeded",
-            "current_step": None,
-            "result": result,
-            "error": None,
-            "updated_at": now,
-            "completed_at": now,
-        },
+    return _shared_registration_records.complete_asset_registration_operation(
+        operation,
+        result=result,
+        AssetRegistrationOperationType=AssetRegistrationOperation,
+        provider_utc_now=utc_now,
     )
 
 
@@ -341,30 +303,12 @@ def fail_asset_registration_operation(
     step_key: str,
     error: dict[str, Any],
 ) -> AssetRegistrationOperation:
-    now = utc_now()
-    validated_error = OperationError.model_validate(error)
-    failed_steps = update_registration_steps(
+    return _shared_registration_records.fail_asset_registration_operation(
         operation,
-        now=utc_now().isoformat(),
         step_key=step_key,
-        status="failed",
-        message=validated_error.message,
-    )
-    for step in failed_steps:
-        if step["status"] == "pending":
-            step["status"] = "skipped"
-            step["message"] = "Not run because a previous step failed."
-            step["completed_at"] = now.isoformat()
-    return AssetRegistrationOperation.update(
-        operation.uid,
-        {
-            "status": "failed",
-            "current_step": step_key,
-            "steps": failed_steps,
-            "error": validated_error.model_dump(mode="json"),
-            "updated_at": now,
-            "completed_at": now,
-        },
+        error=error,
+        AssetRegistrationOperationType=AssetRegistrationOperation,
+        provider_utc_now=utc_now,
     )
 
 

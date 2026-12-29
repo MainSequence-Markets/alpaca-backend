@@ -5,6 +5,7 @@ import uuid
 from typing import Literal
 
 import pandas as pd
+from ms_markets_connectors.services import ingestion
 from msm.time_index.assets import (
     ASSET_IDENTIFIER_DIMENSION,
     AssetIndexedUpdater,
@@ -19,7 +20,6 @@ from .alpaca_bars_support import (
     AssetTickerFigi,
     current_period_start,
     fetch_stock_bars_frame,
-    group_bindings_by_last_update,
     normalize_adjustment,
     normalize_feed,
     normalize_frequency_id,
@@ -155,19 +155,12 @@ class AlpacaStockBarsFetch:
         unique_identifiers = [
             self._asset_unique_identifier(item) for item in (self.get_asset_list() or [])
         ]
-        identity_details = ticker_and_optional_figi_by_unique_identifiers(unique_identifiers)
-        records = [
-            AssetTickerFigi(
-                unique_identifier=unique_identifier,
-                ticker=identity_details.get(unique_identifier, (None, None))[0],
-                figi=identity_details.get(unique_identifier, (None, None))[1],
-            )
-            for unique_identifier in unique_identifiers
-        ]
-
-        self._asset_bindings = resolve_asset_bindings_from_category_assets(
-            assets=records,
-            trading_client=self._trading_client,
+        self._asset_bindings = ingestion.read_bindings(
+            unique_identifiers,
+            lookup=ticker_and_optional_figi_by_unique_identifiers,
+            record=AssetTickerFigi,
+            resolve=resolve_asset_bindings_from_category_assets,
+            client=self._trading_client,
         )
         return self._asset_bindings
 
@@ -179,83 +172,16 @@ class AlpacaStockBarsFetch:
         return self._historical_client
 
     def update(self) -> pd.DataFrame:
-        bindings = self._resolve_asset_bindings()
-        if not bindings:
-            return pd.DataFrame()
-
-        now_utc = dt.datetime.now(tz=UTC)
-        period_cutoff = current_period_start(now_utc, self.frequency_id)
-        if period_cutoff <= self.get_offset_start():
-            return pd.DataFrame()
-
-        # Per-asset incremental start dates from the base. This is a FLAT
-        # {asset_identifier: {"start_date": ...}} map (offset-start fallback already applied for
-        # never-seen assets); it does not bucket, so we re-derive request groups below.
-        asset_range_map = self.get_asset_update_range_map_great_or_equal()
-        offset_start = self.get_offset_start()
-        last_update_by_asset_identifier = {
-            binding.unique_identifier: self._range_start(
-                asset_range_map, binding.unique_identifier, offset_start
-            )
-            for binding in bindings
-        }
-
-        grouped_bindings = group_bindings_by_last_update(
-            bindings=bindings,
-            last_update_by_asset_identifier=last_update_by_asset_identifier,
+        return ingestion.ingest(
+            self,
+            cutoff=current_period_start,
+            symbol=lambda binding: binding.alpaca_symbol,
+            fetch=fetch_stock_bars_frame,
+            normalize=normalize_stock_bars_frame,
+            batch_size=DEFAULT_BAR_SYMBOL_BATCH_SIZE,
         )
-        asset_identifier_by_alpaca_symbol = {
-            binding.alpaca_symbol: binding.unique_identifier for binding in bindings
-        }
-        historical_client = self._get_historical_client()
-        output_frames: list[pd.DataFrame] = []
 
-        for last_update, grouped_asset_bindings in grouped_bindings.items():
-            request_start = last_update
-            if request_start >= period_cutoff:
-                continue
-
-            alpaca_symbol_batch = [binding.alpaca_symbol for binding in grouped_asset_bindings]
-            for chunk in (
-                alpaca_symbol_batch[start : start + DEFAULT_BAR_SYMBOL_BATCH_SIZE]
-                for start in range(0, len(alpaca_symbol_batch), DEFAULT_BAR_SYMBOL_BATCH_SIZE)
-            ):
-                batch_frame = fetch_stock_bars_frame(
-                    client=historical_client,
-                    symbol_batch=chunk,
-                    frequency_id=self.frequency_id,
-                    start=request_start,
-                    # Only request finalized periods. Asking through ``now`` is
-                    # both unnecessary (normalization drops the open period) and
-                    # can trigger Alpaca's recent-SIP entitlement restriction.
-                    end=period_cutoff,
-                    feed=self.feed,
-                    adjustment=self.adjustment,
-                )
-                normalized_frame = normalize_stock_bars_frame(
-                    frame=batch_frame,
-                    frequency_id=self.frequency_id,
-                    asset_identifier_by_symbol=asset_identifier_by_alpaca_symbol,
-                    last_update_by_asset_identifier=last_update_by_asset_identifier,
-                    period_cutoff=period_cutoff,
-                )
-                if not normalized_frame.empty:
-                    output_frames.append(normalized_frame)
-
-        if not output_frames:
-            return pd.DataFrame()
-
-        merged_output = pd.concat(output_frames).sort_index()
-        merged_output = merged_output[~merged_output.index.duplicated(keep="last")]
-        return merged_output
-
-    @staticmethod
-    def _range_start(asset_range_map, asset_identifier: str, offset_start: dt.datetime):
-        info = asset_range_map.get(asset_identifier)
-        if info is None:
-            return offset_start
-        start_date = info["start_date"] if "start_date" in info else None
-        return start_date or offset_start
+    _range_start = staticmethod(ingestion.range_start)
 
 
 class AlpacaStockBarsNode(AlpacaStockBarsFetch, AssetIndexedUpdater):

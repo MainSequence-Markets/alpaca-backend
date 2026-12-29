@@ -11,6 +11,7 @@ import datetime as dt
 import uuid
 from typing import Any, ClassVar
 
+from ms_markets_connectors.services import asset_details as _shared_asset_details
 from msm.api.base import MarketsMetaTableRow, operation_result_rows
 from msm.base import markets_table_args
 from msm.models import AssetTable
@@ -21,6 +22,7 @@ from sqlalchemy.types import Uuid
 
 from alpaca_connectors.base import ProjectBase
 from alpaca_connectors.metatables import AlpacaMarketsMetaTableMixin, ProjectStorageNameMixin
+from alpaca_connectors.provider_identity import VENUE
 
 ALPACA_IDENTIFIER_PREFIX = "ALPACA::"
 
@@ -309,36 +311,16 @@ def upsert_alpaca_asset_details(
     asset_uid: uuid.UUID | str,
     values: dict[str, Any],
 ) -> AlpacaAssetDetails:
-    """Create or refresh the required Alpaca sidecar for an Asset."""
-    from msm.api.assets import Asset
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.crud import upsert_model
-
-    alpaca_asset_id = normalize_alpaca_asset_id(values["alpaca_asset_id"])
-    asset = Asset.get_by_uid(asset_uid)
-    if asset is None:
-        raise LookupError(f"Main Sequence Asset {asset_uid!s} does not exist.")
-    expected_identifier = build_alpaca_unique_identifier(alpaca_asset_id)
-    if asset.unique_identifier != expected_identifier:
-        raise ValueError(
-            "Alpaca asset detail identity does not match its parent Asset: "
-            f"expected {expected_identifier!r}, got {asset.unique_identifier!r}."
-        )
-
-    runtime = resolve_runtime(
-        models=[AlpacaAssetDetailsTable],
-        row_model_name="AlpacaAssetDetails",
+    return _shared_asset_details.upsert_asset_details(
+        asset_uid=asset_uid,
+        values=values,
+        AssetDetailsType=AlpacaAssetDetails,
+        AssetDetailsTableType=AlpacaAssetDetailsTable,
+        build_unique_identifier=build_alpaca_unique_identifier,
+        normalize_asset_id=normalize_alpaca_asset_id,
+        operation_result_rows=operation_result_rows,
+        venue=VENUE,
     )
-    result = upsert_model(
-        runtime.context,
-        model=AlpacaAssetDetailsTable,
-        values={"asset_uid": asset_uid, **values, "alpaca_asset_id": alpaca_asset_id},
-        conflict_columns=("asset_uid",),
-    )
-    rows = operation_result_rows(result)
-    if not rows:
-        raise RuntimeError("Alpaca asset detail upsert returned no row.")
-    return AlpacaAssetDetails.model_validate(rows[0])
 
 
 def project_asset_models() -> list[type]:

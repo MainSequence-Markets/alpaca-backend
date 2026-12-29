@@ -6,12 +6,18 @@ ms-markets.
 
 ## Shared connector library
 
-This provider uses [ms-markets-connectors](https://github.com/MainSequence-Markets/ms-markets-connectors)
-for the v1 contract, typed client, workflow decisions, bounded Markets access, CLI and Agent
-schema helpers. The provider owns authorization, credentials, venue rules, storage, Jobs, and
-order placement. See the [migration guide](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/main/docs/migration.md).
+The [shared workflows](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/v0.1.2/docs/implementation_tasks/0036_ms_markets_connectors.md#shared-workflows-in-the-012-development-series)
+in `ms-markets-connectors` handle bulk registration, holdings and allocation, incremental
+bar requests, portfolio creation and retirement, Job dispatch, and order replay checks.
+The provider binds those workflows to its authorized client, tables, trading calendar
+and valuation policies. This repository owns credential entry, encryption, native
+market rules, workflow declarations and every broker order submission or cancellation.
 
-The [shared connector suite](https://github.com/MainSequence-Markets/ms-markets-connectors/tree/development/conformance) checks request identity, HTTP and MCP behavior,
+Use `uv sync --locked` to install the tested stable release of `ms-markets-connectors` (0.1.2). Update the connector
+package and both dependency files together. Reverting the application also requires its
+matching lockfile. No new table migration or change to a Job path is required.
+
+The [shared connector suite](https://github.com/MainSequence-Markets/ms-markets-connectors/tree/v0.1.2/conformance) checks request identity, HTTP and MCP behavior,
 Job dispatch and portfolio workflows against each installed provider. Keep tests here for
 Alpaca decisions such as stock sessions, external Secret imports and 252-day annualization,
 as well as migrations, workflow declarations and the venue adapter. From this checkout,

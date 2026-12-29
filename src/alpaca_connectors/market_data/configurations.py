@@ -13,9 +13,12 @@ import uuid
 from collections.abc import Mapping
 from typing import Any, ClassVar
 
+from ms_markets_connectors.services import bar_configurations as _shared_bar_configurations
+from ms_markets_connectors.services.bar_configurations import _UNSET
 from ms_markets_connectors.services.bars import ASSET_SOURCES as ASSET_SOURCES
 from ms_markets_connectors.services.bars import AssetSource as AssetSource
 from ms_markets_connectors.services.bars import validate_configuration_scope as _scope
+from ms_markets_connectors.services.configuration_queries import ConfigurationQuery
 from msm.api.base import MarketsMetaTableRow, operation_result_rows
 from msm.base import markets_table_args, new_markets_uid
 from msm.models import AccountTable
@@ -29,7 +32,6 @@ from sqlalchemy import (
     Index,
     String,
     Text,
-    delete,
     true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -41,6 +43,7 @@ from alpaca_connectors.metatables import (
     AlpacaMarketsMetaTableMixin,
     ProjectStorageNameMixin,
 )
+from alpaca_connectors.provider_identity import VENUE
 from metatables import schema_table_name
 
 # A bars feed's sources; a portfolio's own configuration prices its portfolio (`portfolios`).
@@ -48,7 +51,7 @@ from metatables import schema_table_name
 # adopted that name it, as before ADR 0028.
 FEED_ASSET_SOURCES: tuple[AssetSource, ...] = ("assets", "account_holdings", "portfolios")
 UTC = dt.timezone.utc
-_UNSET = object()
+
 # Named by its physical name: the portfolio tables import this module (ADR 0028, decision 4).
 PORTFOLIO_CONFIGURATION_TABLE = schema_table_name(PROJECT_TABLE_APP, "portfolio_configuration")
 
@@ -312,22 +315,6 @@ class AlpacaBarsConfiguration(MarketsMetaTableRow):
     asset_uids: list[uuid.UUID] = Field(default_factory=list)
 
 
-def _normalize_name(value: str) -> str:
-    normalized = (value or "").strip()
-    if not normalized:
-        raise ValueError("Bar configuration name must not be empty.")
-    if len(normalized) > 255:
-        raise ValueError("Bar configuration name must be at most 255 characters.")
-    return normalized
-
-
-def _normalize_description(value: str | None) -> str | None:
-    if value is None:
-        return None
-    normalized = value.strip()
-    return normalized or None
-
-
 def validate_configuration_scope(
     *, asset_source: str, asset_uids: list[uuid.UUID | str] | None, portfolio_owned: bool = False
 ) -> tuple[AssetSource, list[uuid.UUID]]:
@@ -347,28 +334,21 @@ def _validate_references(
     from alpaca_connectors.account.services import get_account_registration
     from alpaca_connectors.assets.resolution import assets_by_uids
 
-    if get_account_registration(account_uid) is None:
-        raise LookupError(f"Alpaca account registration {account_uid!s} does not exist.")
-    existing_assets = assets_by_uids(asset_uids)
-    missing_assets = [
-        str(asset_uid) for asset_uid in asset_uids if str(asset_uid) not in existing_assets
-    ]
-    if missing_assets:
-        raise LookupError(f"These Asset UIDs do not exist: {sorted(missing_assets)!r}")
+    return _shared_bar_configurations._validate_references(
+        account_uid=account_uid,
+        asset_uids=asset_uids,
+        get_account_registration=get_account_registration,
+        assets_by_uids=assets_by_uids,
+        venue=VENUE,
+    )
 
 
 def bar_configuration_account_uid(configuration: AlpacaBarsConfiguration) -> uuid.UUID:
-    """The account whose keys run the configuration: a feed's own, or its portfolio's account."""
-    if configuration.account_uid is not None:
-        return uuid.UUID(str(configuration.account_uid))
     from alpaca_connectors.portfolios.configurations import get_portfolio_configuration
 
-    portfolio = get_portfolio_configuration(configuration.portfolio_configuration_uid)
-    if portfolio is None or portfolio.account_uid is None:
-        raise LookupError(
-            f"Bar configuration {configuration.uid!s} belongs to a portfolio without an account."
-        )
-    return uuid.UUID(str(portfolio.account_uid))
+    return _shared_bar_configurations.bar_configuration_account_uid(
+        configuration, get_portfolio_configuration=get_portfolio_configuration
+    )
 
 
 def portfolio_bar_configuration(
@@ -439,65 +419,24 @@ def bar_configurations_for_account(
 
 
 def disable_bar_configuration(configuration_uid: uuid.UUID | str) -> AlpacaBarsConfiguration:
-    """Stop every run of the configuration, writing only ``enabled`` (ADR 0022).
-
-    The removal of the account it runs with calls this, so nothing the configuration references
-    is validated.
-    """
-    return AlpacaBarsConfiguration.update(
-        configuration_uid,
-        {"enabled": False, "updated_at": utc_now()},
+    return _shared_bar_configurations.disable_bar_configuration(
+        configuration_uid, BarsConfigurationType=AlpacaBarsConfiguration, provider_utc_now=utc_now
     )
 
 
 def _configuration_asset_uids(configuration_uid: uuid.UUID | str) -> list[uuid.UUID]:
-    return _configuration_asset_uids_by_configuration([configuration_uid]).get(
-        str(configuration_uid),
-        [],
+    return _shared_bar_configurations._configuration_asset_uids(
+        configuration_uid,
+        configuration_asset_uids_by_configuration=_configuration_asset_uids_by_configuration,
     )
 
 
 def _configuration_asset_uids_by_configuration(
     configuration_uids: list[uuid.UUID | str],
 ) -> dict[str, list[uuid.UUID]]:
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import select
-
-    normalized_configuration_uids = list(
-        dict.fromkeys(uuid.UUID(str(configuration_uid)) for configuration_uid in configuration_uids)
+    return _shared_bar_configurations._configuration_asset_uids_by_configuration(
+        configuration_uids, BarsConfigurationAssetTableType=AlpacaBarsConfigurationAssetTable
     )
-    if not normalized_configuration_uids:
-        return {}
-    runtime = resolve_runtime(
-        models=[AlpacaBarsConfigurationAssetTable],
-        row_model_name="AlpacaBarsConfigurationAsset",
-    )
-    statement = (
-        select(
-            AlpacaBarsConfigurationAssetTable.configuration_uid,
-            AlpacaBarsConfigurationAssetTable.asset_uid,
-        )
-        .where(
-            AlpacaBarsConfigurationAssetTable.configuration_uid.in_(normalized_configuration_uids)
-        )
-        .order_by(
-            AlpacaBarsConfigurationAssetTable.configuration_uid.asc(),
-            AlpacaBarsConfigurationAssetTable.asset_uid.asc(),
-        )
-    )
-    operation = compile_markets_statement(
-        statement,
-        context=runtime.context,
-        operation="select",
-    )
-    rows = operation_result_rows(execute_markets_operation(operation, context=runtime.context))
-    memberships = {
-        str(configuration_uid): [] for configuration_uid in normalized_configuration_uids
-    }
-    for row in rows:
-        memberships[str(row["configuration_uid"])].append(uuid.UUID(str(row["asset_uid"])))
-    return memberships
 
 
 def _with_memberships(
@@ -505,10 +444,8 @@ def _with_memberships(
     *,
     asset_uids: list[uuid.UUID] | None = None,
 ) -> AlpacaBarsConfiguration:
-    return row.model_copy(
-        update={
-            "asset_uids": (_configuration_asset_uids(row.uid) if asset_uids is None else asset_uids)
-        }
+    return _shared_bar_configurations._with_memberships(
+        row, asset_uids=asset_uids, configuration_asset_uids=_configuration_asset_uids
     )
 
 
@@ -516,56 +453,11 @@ def _replace_memberships(
     configuration_uid: uuid.UUID | str,
     asset_uids: list[uuid.UUID],
 ) -> None:
-    from msm.api.base import operation_result_rows
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from msm.repositories.crud import bulk_upsert_model
-
-    normalized_configuration_uid = uuid.UUID(str(configuration_uid))
-    normalized_asset_uids = list(dict.fromkeys(asset_uids))
-    runtime = resolve_runtime(
-        models=[AlpacaBarsConfigurationAssetTable],
-        row_model_name="AlpacaBarsConfigurationAsset",
+    return _shared_bar_configurations._replace_memberships(
+        configuration_uid,
+        asset_uids,
+        BarsConfigurationAssetTableType=AlpacaBarsConfigurationAssetTable,
     )
-    if normalized_asset_uids:
-        upsert_result = bulk_upsert_model(
-            runtime.context,
-            model=AlpacaBarsConfigurationAssetTable,
-            values=[
-                {
-                    "configuration_uid": normalized_configuration_uid,
-                    "asset_uid": asset_uid,
-                }
-                for asset_uid in normalized_asset_uids
-            ],
-            conflict_columns=("configuration_uid", "asset_uid"),
-        )
-        returned_asset_uids = {
-            uuid.UUID(str(row["asset_uid"]))
-            for row in operation_result_rows(upsert_result)
-            if row.get("asset_uid") is not None
-        }
-        missing_asset_uids = set(normalized_asset_uids) - returned_asset_uids
-        if missing_asset_uids:
-            missing = ", ".join(str(asset_uid) for asset_uid in sorted(missing_asset_uids))
-            raise RuntimeError(
-                "Bulk bar-configuration membership upsert returned an incomplete result for: "
-                f"{missing}. Existing memberships were not removed."
-            )
-
-    stale_memberships = delete(AlpacaBarsConfigurationAssetTable).where(
-        AlpacaBarsConfigurationAssetTable.configuration_uid == normalized_configuration_uid
-    )
-    if normalized_asset_uids:
-        stale_memberships = stale_memberships.where(
-            AlpacaBarsConfigurationAssetTable.asset_uid.notin_(normalized_asset_uids)
-        )
-    delete_operation = compile_markets_statement(
-        stale_memberships,
-        context=runtime.context,
-        operation="delete",
-    )
-    execute_markets_operation(delete_operation, context=runtime.context)
 
 
 def create_bar_configuration(
@@ -582,9 +474,6 @@ def create_bar_configuration(
     scheduled: bool = True,
     uid: uuid.UUID | str | None = None,
 ) -> AlpacaBarsConfiguration:
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.crud import create_model
-
     from alpaca_connectors.market_data.alpaca_bars_support import (
         normalize_adjustment,
         normalize_feed,
@@ -593,43 +482,36 @@ def create_bar_configuration(
     from alpaca_connectors.market_data.storage import storage_for
     from alpaca_connectors.runtime import account_runtime_models, start_markets_engine
 
-    source, normalized_asset_uids = validate_configuration_scope(
+    return _shared_bar_configurations.create_bar_configuration(
+        name=name,
+        account_uid=account_uid,
         asset_source=asset_source,
+        frequency_id=frequency_id,
+        feed=feed,
+        adjustment=adjustment,
         asset_uids=asset_uids,
+        description=description,
+        enabled=enabled,
+        scheduled=scheduled,
+        uid=uid,
+        ports=_shared_bar_configurations.CreateBarConfigurationPorts(
+            normalize_adjustment=normalize_adjustment,
+            normalize_feed=normalize_feed,
+            normalize_frequency_id=normalize_frequency_id,
+            storage_for=storage_for,
+            account_runtime_models=account_runtime_models,
+            start_markets_engine=start_markets_engine,
+            BarsConfigurationType=AlpacaBarsConfiguration,
+            BarsConfigurationAssetTableType=AlpacaBarsConfigurationAssetTable,
+            BarsConfigurationTableType=AlpacaBarsConfigurationTable,
+            new_markets_uid=new_markets_uid,
+            provider_utc_now=utc_now,
+            provider_validate_configuration_scope=validate_configuration_scope,
+            replace_memberships=_replace_memberships,
+            validate_references=_validate_references,
+            with_memberships=_with_memberships,
+        ),
     )
-    normalized_account_uid = uuid.UUID(str(account_uid))
-    normalized_frequency = normalize_frequency_id(frequency_id)
-    normalized_feed = normalize_feed(feed)
-    normalized_adjustment = normalize_adjustment(adjustment)
-    storage_for(normalized_frequency, normalized_feed, normalized_adjustment)
-    start_markets_engine(models=account_runtime_models())
-    _validate_references(account_uid=normalized_account_uid, asset_uids=normalized_asset_uids)
-    now = utc_now()
-    values: dict[str, Any] = {
-        "uid": uuid.UUID(str(uid)) if uid is not None else new_markets_uid(),
-        "name": _normalize_name(name),
-        "description": _normalize_description(description),
-        "enabled": bool(enabled),
-        "scheduled": bool(scheduled),
-        "account_uid": normalized_account_uid,
-        "asset_source": source,
-        "frequency_id": normalized_frequency,
-        "feed": normalized_feed,
-        "adjustment": normalized_adjustment,
-        "created_at": now,
-        "updated_at": now,
-    }
-    runtime = resolve_runtime(
-        models=[AlpacaBarsConfigurationTable, AlpacaBarsConfigurationAssetTable],
-        row_model_name="AlpacaBarsConfiguration",
-    )
-    result = create_model(runtime.context, model=AlpacaBarsConfigurationTable, values=values)
-    rows = operation_result_rows(result)
-    if not rows:
-        raise RuntimeError("Bar configuration create returned no row.")
-    row = AlpacaBarsConfiguration.model_validate(rows[0])
-    _replace_memberships(row.uid, normalized_asset_uids)
-    return _with_memberships(row)
 
 
 def portfolio_bar_configuration_values(
@@ -643,12 +525,6 @@ def portfolio_bar_configuration_values(
     enabled: bool = True,
     scheduled: bool = True,
 ) -> dict[str, Any]:
-    """The validated row of a portfolio's own bars configuration, without storing it.
-
-    ``create_portfolio_bar_configuration`` stores it; the provided-weights create stores it in one
-    transaction with its portfolio configuration (issue #46), and answers it with
-    ``stored_portfolio_bar_configuration``.
-    """
     from alpaca_connectors.market_data.alpaca_bars_support import (
         normalize_adjustment,
         normalize_feed,
@@ -656,31 +532,30 @@ def portfolio_bar_configuration_values(
     )
     from alpaca_connectors.market_data.storage import storage_for
 
-    normalized_frequency = normalize_frequency_id(frequency_id)
-    normalized_feed = normalize_feed(feed)
-    normalized_adjustment = normalize_adjustment(adjustment)
-    storage_for(normalized_frequency, normalized_feed, normalized_adjustment)
-    now = utc_now()
-    return {
-        "uid": new_markets_uid(),
-        "name": _normalize_name(name),
-        "description": _normalize_description(description),
-        "enabled": bool(enabled),
-        "scheduled": bool(scheduled),
-        "account_uid": None,
-        "portfolio_configuration_uid": uuid.UUID(str(portfolio_configuration_uid)),
-        "asset_source": "portfolios",
-        "frequency_id": normalized_frequency,
-        "feed": normalized_feed,
-        "adjustment": normalized_adjustment,
-        "created_at": now,
-        "updated_at": now,
-    }
+    return _shared_bar_configurations.portfolio_bar_configuration_values(
+        portfolio_configuration_uid=portfolio_configuration_uid,
+        name=name,
+        frequency_id=frequency_id,
+        feed=feed,
+        adjustment=adjustment,
+        description=description,
+        enabled=enabled,
+        scheduled=scheduled,
+        ports=_shared_bar_configurations.PortfolioBarConfigurationValuesPorts(
+            normalize_adjustment=normalize_adjustment,
+            normalize_feed=normalize_feed,
+            normalize_frequency_id=normalize_frequency_id,
+            storage_for=storage_for,
+            new_markets_uid=new_markets_uid,
+            provider_utc_now=utc_now,
+        ),
+    )
 
 
 def stored_portfolio_bar_configuration(values: Mapping[str, Any]) -> AlpacaBarsConfiguration:
-    """The configuration a transaction stored from ``values``; nothing is read back."""
-    return _with_memberships(AlpacaBarsConfiguration.model_validate(dict(values)), asset_uids=[])
+    return _shared_bar_configurations.stored_portfolio_bar_configuration(
+        values, BarsConfigurationType=AlpacaBarsConfiguration, with_memberships=_with_memberships
+    )
 
 
 def create_portfolio_bar_configuration(
@@ -694,18 +569,9 @@ def create_portfolio_bar_configuration(
     enabled: bool = True,
     scheduled: bool = True,
 ) -> AlpacaBarsConfiguration:
-    """Store a portfolio's own bars configuration (ADR 0028, decision 4).
-
-    It names the portfolio configuration, not an account: its runs use the portfolio's account's
-    keys, and it is deleted with the portfolio. It prices every asset the portfolio's signal has
-    published, into the shared table of its bar profile.
-    """
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.crud import create_model
-
     from alpaca_connectors.runtime import account_runtime_models, start_markets_engine
 
-    values = portfolio_bar_configuration_values(
+    return _shared_bar_configurations.create_portfolio_bar_configuration(
         portfolio_configuration_uid=portfolio_configuration_uid,
         name=name,
         frequency_id=frequency_id,
@@ -714,17 +580,16 @@ def create_portfolio_bar_configuration(
         description=description,
         enabled=enabled,
         scheduled=scheduled,
+        ports=_shared_bar_configurations.CreatePortfolioBarConfigurationPorts(
+            account_runtime_models=account_runtime_models,
+            start_markets_engine=start_markets_engine,
+            BarsConfigurationType=AlpacaBarsConfiguration,
+            BarsConfigurationAssetTableType=AlpacaBarsConfigurationAssetTable,
+            BarsConfigurationTableType=AlpacaBarsConfigurationTable,
+            provider_portfolio_bar_configuration_values=portfolio_bar_configuration_values,
+            with_memberships=_with_memberships,
+        ),
     )
-    start_markets_engine(models=account_runtime_models())
-    runtime = resolve_runtime(
-        models=[AlpacaBarsConfigurationTable, AlpacaBarsConfigurationAssetTable],
-        row_model_name="AlpacaBarsConfiguration",
-    )
-    result = create_model(runtime.context, model=AlpacaBarsConfigurationTable, values=values)
-    rows = operation_result_rows(result)
-    if not rows:
-        raise RuntimeError("Bar configuration create returned no row.")
-    return _with_memberships(AlpacaBarsConfiguration.model_validate(rows[0]), asset_uids=[])
 
 
 def get_bar_configuration(
@@ -735,6 +600,21 @@ def get_bar_configuration(
     start_markets_engine(models=account_runtime_models())
     row = AlpacaBarsConfiguration.get_by_uid(configuration_uid)
     return _with_memberships(row) if row is not None else None
+
+
+def _bar_query() -> ConfigurationQuery:
+    from msm.bootstrap import resolve_runtime
+
+    from alpaca_connectors.runtime import account_runtime_models, start_markets_engine
+
+    start_markets_engine(models=account_runtime_models())
+    table = AlpacaBarsConfigurationTable
+    runtime = resolve_runtime(
+        models=[table, AlpacaBarsConfigurationAssetTable], row_model_name="AlpacaBarsConfiguration"
+    )
+    return ConfigurationQuery(
+        table=table, model=AlpacaBarsConfiguration, context=runtime.context, scope=()
+    )
 
 
 def list_bar_configurations(
@@ -751,85 +631,22 @@ def list_bar_configurations(
     uids: list[uuid.UUID | str] | None = None,
 ) -> tuple[list[AlpacaBarsConfiguration], int]:
     """A page of bar configurations and their count; ``uids`` keeps only those (issue #46)."""
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import func, or_, select
-
-    from alpaca_connectors.runtime import account_runtime_models, start_markets_engine
-
-    start_markets_engine(models=account_runtime_models())
-    runtime = resolve_runtime(
-        models=[AlpacaBarsConfigurationTable, AlpacaBarsConfigurationAssetTable],
-        row_model_name="AlpacaBarsConfiguration",
+    rows, total = _bar_query().bars(
+        limit=limit,
+        offset=offset,
+        search=search,
+        enabled=enabled,
+        scheduled=scheduled,
+        asset_source=asset_source,
+        account_uids=account_uids,
+        portfolio_owned=portfolio_owned,
+        ordering=ordering,
+        uids=uids,
     )
-    statement = select(AlpacaBarsConfigurationTable)
-    if enabled is not None:
-        statement = statement.where(AlpacaBarsConfigurationTable.enabled == enabled)
-    if scheduled is not None:
-        statement = statement.where(AlpacaBarsConfigurationTable.scheduled == scheduled)
-    if asset_source is not None:
-        normalized_source = asset_source.strip().lower()
-        if normalized_source not in ASSET_SOURCES:
-            raise ValueError(f"Unsupported asset_source filter {asset_source!r}.")
-        statement = statement.where(AlpacaBarsConfigurationTable.asset_source == normalized_source)
-    if account_uids is not None:
-        accounts = [uuid.UUID(str(uid)) for uid in account_uids]
-        if not accounts:
-            return [], 0
-        statement = statement.where(AlpacaBarsConfigurationTable.account_uid.in_(accounts))
-    if uids is not None:
-        statement = statement.where(
-            AlpacaBarsConfigurationTable.uid.in_([uuid.UUID(str(uid)) for uid in uids])
-        )
-    if portfolio_owned is not None:
-        column = AlpacaBarsConfigurationTable.portfolio_configuration_uid
-        statement = statement.where(column.is_not(None) if portfolio_owned else column.is_(None))
-    if search:
-        pattern = f"%{search.strip()}%"
-        statement = statement.where(
-            or_(
-                AlpacaBarsConfigurationTable.name.ilike(pattern),
-                AlpacaBarsConfigurationTable.description.ilike(pattern),
-            )
-        )
-    count_statement = select(func.count().label("count")).select_from(
-        statement.order_by(None).subquery()
-    )
-    descending = ordering.startswith("-")
-    ordering_key = ordering.removeprefix("-")
-    ordering_columns = {
-        "name": AlpacaBarsConfigurationTable.name,
-        "updated_at": AlpacaBarsConfigurationTable.updated_at,
-        "frequency_id": AlpacaBarsConfigurationTable.frequency_id,
-    }
-    if ordering_key not in ordering_columns:
-        raise ValueError(f"Unsupported bar-configuration ordering {ordering!r}.")
-    ordering_column = ordering_columns[ordering_key]
-    ordering_expression = ordering_column.desc() if descending else ordering_column.asc()
-    statement = statement.order_by(ordering_expression, AlpacaBarsConfigurationTable.uid.asc())
-    page_operation = compile_markets_statement(
-        statement.limit(limit).offset(offset),
-        context=runtime.context,
-        operation="select",
-    )
-    count_operation = compile_markets_statement(
-        count_statement,
-        context=runtime.context,
-        operation="select",
-    )
-    rows = [
-        AlpacaBarsConfiguration.model_validate(row)
-        for row in operation_result_rows(
-            execute_markets_operation(page_operation, context=runtime.context)
-        )
-    ]
     memberships = _configuration_asset_uids_by_configuration([row.uid for row in rows])
-    rows = [_with_memberships(row, asset_uids=memberships.get(str(row.uid), [])) for row in rows]
-    count_rows = operation_result_rows(
-        execute_markets_operation(count_operation, context=runtime.context)
-    )
-    total = int(count_rows[0].get("count", 0)) if count_rows else 0
-    return rows, total
+    return [
+        _with_memberships(row, asset_uids=memberships.get(str(row.uid), [])) for row in rows
+    ], total
 
 
 def scheduled_bar_configuration_uids() -> list[uuid.UUID]:
@@ -840,28 +657,7 @@ def scheduled_bar_configuration_uids() -> list[uuid.UUID]:
     feed prices the portfolios not yet adopted that name it, as before ADR 0028. Ordered by name,
     then UID.
     """
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import select
-
-    from alpaca_connectors.runtime import account_runtime_models, start_markets_engine
-
-    table = AlpacaBarsConfigurationTable
-    start_markets_engine(models=account_runtime_models())
-    runtime = resolve_runtime(models=[table], row_model_name="AlpacaBarsConfiguration")
-    operation = compile_markets_statement(
-        select(table.uid)
-        .where(table.enabled.is_(True), table.scheduled.is_(True))
-        .order_by(table.name.asc(), table.uid.asc()),
-        context=runtime.context,
-        operation="select",
-    )
-    return [
-        uuid.UUID(str(row["uid"]))
-        for row in operation_result_rows(
-            execute_markets_operation(operation, context=runtime.context)
-        )
-    ]
+    return _bar_query().scheduled_bars()
 
 
 def update_bar_configuration(
@@ -878,13 +674,6 @@ def update_bar_configuration(
     feed: str | None = None,
     adjustment: str | None = None,
 ) -> AlpacaBarsConfiguration:
-    """Update the configuration's fields, its flags, or both.
-
-    Changing only ``scheduled`` skips the scope and reference validation, so a configuration
-    whose account is gone can still be left out of the daily run (as for portfolios). A
-    portfolio's own configuration keeps its portfolio and its ``portfolios`` source; only its
-    name, description, flags and bar profile change.
-    """
     from alpaca_connectors.market_data.alpaca_bars_support import (
         normalize_adjustment,
         normalize_feed,
@@ -892,71 +681,32 @@ def update_bar_configuration(
     )
     from alpaca_connectors.market_data.storage import storage_for
 
-    current = get_bar_configuration(configuration_uid)
-    if current is None:
-        raise LookupError(f"Bar configuration {configuration_uid!s} does not exist.")
-    other_fields = (
-        name,
-        enabled,
-        account_uid,
-        asset_source,
-        frequency_id,
-        feed,
-        adjustment,
+    return _shared_bar_configurations.update_bar_configuration(
+        configuration_uid,
+        name=name,
+        description=description,
+        enabled=enabled,
+        scheduled=scheduled,
+        account_uid=account_uid,
+        asset_source=asset_source,
+        asset_uids=asset_uids,
+        frequency_id=frequency_id,
+        feed=feed,
+        adjustment=adjustment,
+        ports=_shared_bar_configurations.UpdateBarConfigurationPorts(
+            normalize_adjustment=normalize_adjustment,
+            normalize_feed=normalize_feed,
+            normalize_frequency_id=normalize_frequency_id,
+            storage_for=storage_for,
+            BarsConfigurationType=AlpacaBarsConfiguration,
+            provider_get_bar_configuration=get_bar_configuration,
+            provider_utc_now=utc_now,
+            provider_validate_configuration_scope=validate_configuration_scope,
+            replace_memberships=_replace_memberships,
+            validate_references=_validate_references,
+            with_memberships=_with_memberships,
+        ),
     )
-    if (
-        scheduled is not None
-        and all(value is None for value in other_fields)
-        and description is _UNSET
-        and asset_uids is _UNSET
-    ):
-        row = AlpacaBarsConfiguration.update(
-            configuration_uid,
-            {"scheduled": bool(scheduled), "updated_at": utc_now()},
-        )
-        return _with_memberships(row, asset_uids=list(current.asset_uids))
-    portfolio_owned = current.portfolio_configuration_uid is not None
-    if portfolio_owned and account_uid is not None:
-        raise ValueError("A portfolio's own bars configuration uses its portfolio's account.")
-    requested_source = asset_source if asset_source is not None else current.asset_source
-    if asset_source is None and asset_uids is _UNSET:
-        requested_asset_uids = list(current.asset_uids)
-    else:
-        requested_asset_uids = None if asset_uids is _UNSET else asset_uids
-    source, normalized_asset_uids = validate_configuration_scope(
-        asset_source=requested_source,
-        asset_uids=requested_asset_uids,
-        portfolio_owned=portfolio_owned,
-    )
-    normalized_frequency = normalize_frequency_id(frequency_id or current.frequency_id)
-    normalized_feed = normalize_feed(feed or current.feed)
-    normalized_adjustment = normalize_adjustment(adjustment or current.adjustment)
-    storage_for(normalized_frequency, normalized_feed, normalized_adjustment)
-    values: dict[str, Any] = {}
-    if not portfolio_owned:
-        normalized_account_uid = uuid.UUID(str(account_uid or current.account_uid))
-        _validate_references(account_uid=normalized_account_uid, asset_uids=normalized_asset_uids)
-        values["account_uid"] = normalized_account_uid
-    values |= {
-        "asset_source": source,
-        "frequency_id": normalized_frequency,
-        "feed": normalized_feed,
-        "adjustment": normalized_adjustment,
-        "updated_at": utc_now(),
-    }
-    if name is not None:
-        values["name"] = _normalize_name(name)
-    if description is not _UNSET:
-        values["description"] = _normalize_description(
-            description if isinstance(description, str) else None
-        )
-    if enabled is not None:
-        values["enabled"] = bool(enabled)
-    if scheduled is not None:
-        values["scheduled"] = bool(scheduled)
-    row = AlpacaBarsConfiguration.update(configuration_uid, values)
-    _replace_memberships(configuration_uid, normalized_asset_uids)
-    return _with_memberships(row)
 
 
 def delete_bar_configuration(configuration_uid: uuid.UUID | str) -> dict[str, Any]:

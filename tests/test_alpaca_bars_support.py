@@ -7,8 +7,6 @@ from unittest.mock import patch
 import pandas as pd
 
 from alpaca_connectors.market_data.alpaca_bars_support import (
-    current_period_start,
-    normalize_frequency_id,
     normalize_stock_bars_frame,
     resolve_asset_bindings_from_category_assets,
 )
@@ -17,18 +15,6 @@ UTC = dt.timezone.utc
 
 
 class AlpacaBarsSupportTests(unittest.TestCase):
-    def test_normalize_frequency_id_accepts_aliases(self) -> None:
-        self.assertEqual(normalize_frequency_id("1day"), "1d")
-        self.assertEqual(normalize_frequency_id("1hour"), "1h")
-        self.assertEqual(normalize_frequency_id("15min"), "15m")
-
-    def test_current_period_start_floors_minute_frequency(self) -> None:
-        now_utc = dt.datetime(2026, 4, 13, 10, 17, 45, tzinfo=UTC)
-        self.assertEqual(
-            current_period_start(now_utc, "5m"),
-            dt.datetime(2026, 4, 13, 10, 15, tzinfo=UTC),
-        )
-
     def test_normalize_stock_bars_frame_filters_duplicates_and_last_updates(self) -> None:
         frame = pd.DataFrame(
             [

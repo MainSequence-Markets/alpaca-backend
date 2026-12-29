@@ -17,6 +17,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from ms_markets_connectors.services import calendars as _shared_calendars
+
 # Stored calendar keys whose sessions are the library's always-open `24/7` calendar: every day,
 # closing at the next UTC midnight. `CRYPTO_24_7` is the one Alpaca's crypto classes trade on.
 ALWAYS_OPEN_CALENDAR_KEYS = ("24/7", "CRYPTO_24_7")
@@ -30,31 +32,15 @@ _STORED_CALENDARS: dict[str, Any] = {}
 
 
 def ensure_trading_calendars_stored(calendar_keys: Iterable[str]) -> dict[str, Any]:
-    """Return the stored ms-markets Calendar of each key, writing a missing one once.
-
-    The keys this process has not seen yet are read in one `Calendar.filter`
-    (`unique_identifier__in`); a key already seen costs nothing. A missing calendar is written with
-    `Calendar.create_from_pandas_calendar`: from the library calendar of the same name, or from the
-    library's `24/7` calendar for `ALWAYS_OPEN_CALENDAR_KEYS`. An existing calendar is never
-    written again: taking it to a newer library release is the Markets deployment's
-    `resync-calendars` Job.
-    """
-    from msm.api.calendars import Calendar
-
-    keys = list(dict.fromkeys(str(key) for key in calendar_keys))
-    unseen = [key for key in keys if key not in _STORED_CALENDARS]
-    if unseen:
-        for row in Calendar.filter(unique_identifier__in=unseen, limit=len(unseen)):
-            _STORED_CALENDARS[str(row.unique_identifier)] = row
-        for key in unseen:
-            if key not in _STORED_CALENDARS:
-                _STORED_CALENDARS[key] = _create_calendar(key)
-    return {key: _STORED_CALENDARS[key] for key in keys}
+    return _shared_calendars.ensure_trading_calendars_stored(
+        calendar_keys, stored_calendars=_STORED_CALENDARS, create_calendar=_create_calendar
+    )
 
 
 def ensure_trading_calendar(calendar_key: str) -> Any:
-    """Return the stored ms-markets Calendar whose `unique_identifier` is `calendar_key`."""
-    return ensure_trading_calendars_stored([calendar_key])[str(calendar_key)]
+    return _shared_calendars.ensure_trading_calendar(
+        calendar_key, provider_ensure_trading_calendars_stored=ensure_trading_calendars_stored
+    )
 
 
 def _create_calendar(calendar_key: str) -> Any:

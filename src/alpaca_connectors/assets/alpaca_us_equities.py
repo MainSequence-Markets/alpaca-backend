@@ -13,8 +13,10 @@ from alpaca.trading.client import TradingClient
 from alpaca.trading.enums import AssetClass, AssetStatus
 from alpaca.trading.models import Asset as AlpacaTradingAsset
 from alpaca.trading.requests import GetAssetsRequest
+from ms_markets_connectors.services.asset_registration import register_batch, write_details
 from pydantic import BaseModel, ConfigDict, Field
 
+from alpaca_connectors.provider_identity import VENUE
 from alpaca_connectors.settings import (
     OPENFIGI_DEFAULT_EXCHANGE_CODE,
     OPENFIGI_DEFAULT_TIMEOUT,
@@ -1175,39 +1177,18 @@ def write_alpaca_asset_details(
     *,
     asset_uids_by_identifier: Mapping[str, Any],
 ) -> None:
-    """Write this project's details row of each asset: one bulk upsert on its own table."""
-    if not alpaca_assets:
-        return
-
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.crud import bulk_upsert_model
-
     from alpaca_connectors.assets.alpaca_asset_details import (
         AlpacaAssetDetailsTable,
         build_alpaca_unique_identifier,
     )
 
-    refreshed_at = dt.datetime.now(tz=dt.UTC).replace(microsecond=0)
-    runtime = resolve_runtime(
-        models=[AlpacaAssetDetailsTable],
-        row_model_name="Alpaca asset registration batch",
-    )
-    bulk_upsert_model(
-        runtime.context,
-        model=AlpacaAssetDetailsTable,
-        values=[
-            _alpaca_detail_registration_values(
-                alpaca_asset,
-                asset_uid=str(
-                    asset_uids_by_identifier[
-                        build_alpaca_unique_identifier(alpaca_asset.alpaca_asset_id)
-                    ]
-                ),
-                refreshed_at=refreshed_at,
-            )
-            for alpaca_asset in alpaca_assets
-        ],
-        conflict_columns=("asset_uid",),
+    write_details(
+        alpaca_assets,
+        asset_uids_by_identifier=asset_uids_by_identifier,
+        table=AlpacaAssetDetailsTable,
+        venue=VENUE,
+        identifier=lambda asset: build_alpaca_unique_identifier(asset.alpaca_asset_id),
+        values=_alpaca_detail_registration_values,
     )
 
 
@@ -1215,69 +1196,34 @@ def _register_alpaca_assets_batch(
     alpaca_assets: Sequence[AlpacaAssetRecord],
     matches_by_symbol: dict[str, OpenFigiMatch],
 ) -> dict[str, str]:
-    """Register one resolved asset batch with a fixed number of set-based operations.
-
-    Asset types, Assets, OpenFIGI details and asset snapshots go to Markets as one bulk call each
-    (``upsert_many`` / ``AssetSnapshots.publish``); this project's details are one bulk upsert on
-    its own table. Each Asset payload names the trading calendar of its Alpaca class, so every
-    asset of the batch, new or already registered, is linked to it (ms-markets ADR 0057).
-    """
-    if not alpaca_assets:
-        return {}
-
-    from msm.api.assets import Asset, AssetSnapshots, AssetType, OpenFigiDetails
-
     from alpaca_connectors.assets.alpaca_asset_details import build_alpaca_unique_identifier
 
-    asset_type_values_by_key = {
-        values["asset_type"]: values
-        for values in (_asset_type_registration_values(asset) for asset in alpaca_assets)
-    }
-    AssetType.upsert_many(list(asset_type_values_by_key.values()))
-    ensure_trading_calendars(alpaca_assets)
+    def publish_matches(records, uids):
+        from msm.api.assets import OpenFigiDetails
 
-    asset_values = [
-        {
-            "unique_identifier": build_alpaca_unique_identifier(asset.alpaca_asset_id),
-            "asset_type": _asset_type_registration_values(asset)["asset_type"],
-            "calendar_identifier": _trading_calendar(asset),
-        }
-        for asset in alpaca_assets
-    ]
-    asset_rows = Asset.upsert_many(asset_values)
-    asset_uids_by_identifier = {str(row.unique_identifier): str(row.uid) for row in asset_rows}
-    expected_identifiers = {str(values["unique_identifier"]) for values in asset_values}
-    missing_identifiers = sorted(expected_identifiers - asset_uids_by_identifier.keys())
-    if missing_identifiers:
-        raise RuntimeError(
-            "Bulk Alpaca Asset upsert returned an incomplete result for: "
-            + ", ".join(missing_identifiers)
-        )
-
-    openfigi_values = []
-    snapshot_time = dt.datetime.now(tz=dt.UTC)
-    snapshot_values = []
-    assets_by_symbol: dict[str, str] = {}
-    for alpaca_asset in alpaca_assets:
-        identifier = build_alpaca_unique_identifier(alpaca_asset.alpaca_asset_id)
-        asset_uid = asset_uids_by_identifier[identifier]
-        assets_by_symbol[alpaca_asset.symbol] = asset_uid
-        match = matches_by_symbol.get(alpaca_asset.symbol)
-        if match is not None:
-            openfigi_values.append(_openfigi_detail_registration_values(match, asset_uid=asset_uid))
-        snapshot_values.append(
-            _asset_snapshot_registration_values(
-                alpaca_asset,
-                match,
-                time_index=snapshot_time,
+        rows = [
+            _openfigi_detail_registration_values(
+                match, asset_uid=uids[build_alpaca_unique_identifier(asset.alpaca_asset_id)]
             )
-        )
+            for asset in records
+            if (match := matches_by_symbol.get(asset.symbol)) is not None
+        ]
+        if rows:
+            OpenFigiDetails.upsert_many(rows)
 
-    write_alpaca_asset_details(alpaca_assets, asset_uids_by_identifier=asset_uids_by_identifier)
-    if openfigi_values:
-        OpenFigiDetails.upsert_many(openfigi_values)
-    AssetSnapshots.publish(snapshot_values)
-    return assets_by_symbol
+    return register_batch(
+        alpaca_assets,
+        venue=VENUE,
+        identifier=lambda asset: build_alpaca_unique_identifier(asset.alpaca_asset_id),
+        asset_type=_asset_type_registration_values,
+        ensure_calendars=ensure_trading_calendars,
+        calendar=_trading_calendar,
+        details=write_alpaca_asset_details,
+        snapshot=lambda asset, time_index: _asset_snapshot_registration_values(
+            asset, matches_by_symbol.get(asset.symbol), time_index=time_index
+        ),
+        enrichment=publish_matches,
+    )
 
 
 def register_alpaca_us_equity_assets(

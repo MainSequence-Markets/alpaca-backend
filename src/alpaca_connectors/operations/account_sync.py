@@ -12,12 +12,12 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from collections.abc import Mapping
 from typing import Any, ClassVar
 
 from mainsequence_command_center import OperationError, OperationStatus, OperationStep
 from ms_markets_connectors.contracts.account_sync import ACCOUNT_SYNC_ACTION
-from ms_markets_connectors.operations.steps import finished_steps as _finished_steps
+from ms_markets_connectors.operations import sync_records as _shared_sync_records
+from ms_markets_connectors.operations.sync_records import StepTimes
 from ms_markets_connectors.services.sync import (
     ALLOCATE_STEP,
     CAPTURE_STEP,
@@ -44,7 +44,6 @@ ACCOUNT_SYNC_STEPS: tuple[tuple[str, str], ...] = (
 UTC = dt.timezone.utc
 
 # Each step's start and end, by step key, as the sync measured them.
-StepTimes = Mapping[str, tuple[dt.datetime, dt.datetime]]
 
 
 def utc_now() -> dt.datetime:
@@ -253,35 +252,13 @@ def start_account_sync_operation(
     account_uid: str,
     owner: AccountOwner,
 ) -> AccountSyncOperation:
-    """Record a sync that starts now, with its first step running."""
-    now = utc_now()
-    steps = [
-        OperationStep(
-            key=key,
-            label=label,
-            status="running" if key == CAPTURE_STEP else "pending",
-            started_at=now if key == CAPTURE_STEP else None,
-        ).model_dump(mode="json")
-        for key, label in ACCOUNT_SYNC_STEPS
-    ]
-    _start_engine()
-    return AccountSyncOperation.create(
-        {
-            "uid": new_markets_uid(),
-            **owner.column_values(),
-            "account_uid": account_uid,
-            "action": ACCOUNT_SYNC_ACTION,
-            "status": "running",
-            "current_step": CAPTURE_STEP,
-            "steps": steps,
-            "request": {"account_uid": account_uid},
-            "result": None,
-            "error": None,
-            "created_at": now,
-            "started_at": now,
-            "updated_at": now,
-            "completed_at": None,
-        }
+    return _shared_sync_records.start_account_sync_operation(
+        account_uid=account_uid,
+        owner=owner,
+        account_sync_steps=ACCOUNT_SYNC_STEPS,
+        AccountSyncOperationType=AccountSyncOperation,
+        start_engine=_start_engine,
+        provider_utc_now=utc_now,
     )
 
 
@@ -293,27 +270,14 @@ def succeed_account_sync_operation(
     skipped_message: str = NO_TARGET_MESSAGE,
     times: StepTimes | None = None,
 ) -> AccountSyncOperation:
-    """End the sync as succeeded; the ``skipped`` steps say why with ``skipped_message``."""
-    now = utc_now()
-    return AccountSyncOperation.update(
-        operation.uid,
-        {
-            "status": "succeeded",
-            "current_step": None,
-            "steps": _finished_steps(
-                operation,
-                failed_step=None,
-                skipped=skipped,
-                message=None,
-                now=now,
-                skipped_message=skipped_message,
-                times=times,
-            ),
-            "result": result,
-            "error": None,
-            "updated_at": now,
-            "completed_at": now,
-        },
+    return _shared_sync_records.succeed_account_sync_operation(
+        operation,
+        result=result,
+        skipped=skipped,
+        skipped_message=skipped_message,
+        times=times,
+        AccountSyncOperationType=AccountSyncOperation,
+        provider_utc_now=utc_now,
     )
 
 
@@ -324,33 +288,20 @@ def fail_account_sync_operation(
     step: str | None = None,
     times: StepTimes | None = None,
 ) -> AccountSyncOperation:
-    """End the sync as failed at ``step``, the capture when none is named."""
-    now = utc_now()
-    failed_step = step or operation.current_step or CAPTURE_STEP
-    return AccountSyncOperation.update(
-        operation.uid,
-        {
-            "status": "failed",
-            "current_step": failed_step,
-            "steps": _finished_steps(
-                operation,
-                skipped_message=NO_TARGET_MESSAGE,
-                failed_step=failed_step,
-                skipped=(),
-                message=error.message,
-                now=now,
-                times=times,
-            ),
-            "error": error.model_dump(mode="json"),
-            "updated_at": now,
-            "completed_at": now,
-        },
+    return _shared_sync_records.fail_account_sync_operation(
+        operation,
+        error=error,
+        step=step,
+        times=times,
+        AccountSyncOperationType=AccountSyncOperation,
+        provider_utc_now=utc_now,
     )
 
 
 def get_account_sync_operation(operation_uid: uuid.UUID | str) -> AccountSyncOperation | None:
-    _start_engine()
-    return AccountSyncOperation.get_by_uid(operation_uid)
+    return _shared_sync_records.get_account_sync_operation(
+        operation_uid, AccountSyncOperationType=AccountSyncOperation, start_engine=_start_engine
+    )
 
 
 def project_operation_models() -> list[type[AccountSyncOperationTable]]:

@@ -5,9 +5,11 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from typing import Any
 
+from ms_markets_connectors.services import bar_updates as _shared_bar_updates
+from ms_markets_connectors.services.bar_updates import MarketDataDataset, _utc_time
 from msm.api.base import operation_result_rows
 
 from alpaca_connectors.account.credentials import (
@@ -16,140 +18,58 @@ from alpaca_connectors.account.credentials import (
     resolve_registered_alpaca_credentials,
 )
 from alpaca_connectors.market_data.storage import ALPACA_STOCK_BARS_STORAGE_BY_TRIPLE
-
-
-@dataclass(frozen=True, slots=True)
-class MarketDataDataset:
-    uid: str
-    key: str
-    identifier: str
-    physical_table: str
-    frequency_id: str
-    feed: str
-    adjustment: str
-    cadence: str
-    columns: list[str]
-    row_count: int
-    earliest_observation: dt.datetime | None
-    latest_observation: dt.datetime | None
+from alpaca_connectors.provider_identity import VENUE
 
 
 def _dataset_coverage(storage: type) -> tuple[int, dt.datetime | None, dt.datetime | None]:
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import func, select
-
     from alpaca_connectors.runtime import start_markets_engine
 
-    runtime = start_markets_engine()
-    statement = select(
-        func.count().label("row_count"),
-        func.min(storage.time_index).label("earliest_observation"),
-        func.max(storage.time_index).label("latest_observation"),
-    )
-    operation = compile_markets_statement(
-        statement,
-        context=runtime.context,
-        operation="select",
-    )
-    rows = operation_result_rows(execute_markets_operation(operation, context=runtime.context))
-    row = rows[0] if rows else {}
-    return (
-        int(row.get("row_count", 0)),
-        row.get("earliest_observation"),
-        row.get("latest_observation"),
+    return _shared_bar_updates._dataset_coverage(
+        storage,
+        start_markets_engine=start_markets_engine,
+        operation_result_rows=operation_result_rows,
     )
 
 
 def _physical_dataset_update_statistics(storage: type):
-    """Build updater progress from the rows that physically exist in one bars table.
-
-    A controlled bars-table rebuild can leave backend-cached updater statistics ahead of the
-    physical table. Reading the table by asset keeps a resumed refill incremental and prevents
-    stale metadata from skipping missing history.
-    """
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import func, select
-
     from alpaca_connectors.runtime import start_markets_engine
-    from metatables import UpdateStatistics
 
-    runtime = start_markets_engine()
-    statement = (
-        select(
-            storage.asset_identifier.label("asset_identifier"),
-            func.min(storage.time_index).label("earliest_observation"),
-            func.max(storage.time_index).label("latest_observation"),
-        )
-        .group_by(storage.asset_identifier)
-        .order_by(storage.asset_identifier.asc())
-    )
-    operation = compile_markets_statement(
-        statement,
-        context=runtime.context,
-        operation="select",
-    )
-    rows = operation_result_rows(execute_markets_operation(operation, context=runtime.context))
-    if not rows:
-        return UpdateStatistics.return_empty()
-
-    index_min = {str(row["asset_identifier"]): row["earliest_observation"] for row in rows}
-    index_progress = {str(row["asset_identifier"]): row["latest_observation"] for row in rows}
-    return UpdateStatistics(
-        global_index_progress={
-            "min": min(index_min.values()),
-            "max": max(index_progress.values()),
-        },
-        index_progress=index_progress,
-        index_min=index_min,
+    return _shared_bar_updates._physical_dataset_update_statistics(
+        storage,
+        start_markets_engine=start_markets_engine,
+        operation_result_rows=operation_result_rows,
     )
 
 
 def _dataset_from_storage(triple: tuple[str, str, str], storage: type) -> MarketDataDataset:
-    meta_table = storage.get_time_index_meta_table()
-    frequency_id, feed, adjustment = triple
-    row_count, earliest_observation, latest_observation = _dataset_coverage(storage)
-    return MarketDataDataset(
-        uid=str(meta_table.uid),
-        key="/".join(triple),
-        identifier=str(getattr(meta_table, "identifier", storage.__metatable_identifier__)),
-        physical_table=storage.__table__.name,
-        frequency_id=frequency_id,
-        feed=feed,
-        adjustment=adjustment,
-        cadence=str(storage.__cadence__),
-        columns=[column.name for column in storage.__table__.columns],
-        row_count=row_count,
-        earliest_observation=earliest_observation,
-        latest_observation=latest_observation,
+    return _shared_bar_updates._dataset_from_storage(
+        triple, storage, dataset_coverage=_dataset_coverage
     )
 
 
 def list_market_data_datasets() -> list[MarketDataDataset]:
     from alpaca_connectors.runtime import start_markets_engine
 
-    start_markets_engine()
-    return [
-        _dataset_from_storage(triple, storage)
-        for triple, storage in sorted(ALPACA_STOCK_BARS_STORAGE_BY_TRIPLE.items())
-    ]
+    return _shared_bar_updates.list_market_data_datasets(
+        start_markets_engine=start_markets_engine,
+        storage_by_profile=ALPACA_STOCK_BARS_STORAGE_BY_TRIPLE,
+        dataset_from_storage=_dataset_from_storage,
+        feed=None,
+    )
 
 
 def get_market_data_dataset(dataset_uid: uuid.UUID | str) -> MarketDataDataset | None:
-    expected_uid = str(dataset_uid)
-    return next(
-        (dataset for dataset in list_market_data_datasets() if dataset.uid == expected_uid),
-        None,
+    return _shared_bar_updates.get_market_data_dataset(
+        dataset_uid, provider_list_market_data_datasets=list_market_data_datasets
     )
 
 
 def _storage_for_dataset_uid(dataset_uid: uuid.UUID | str) -> tuple[type, MarketDataDataset]:
-    dataset = get_market_data_dataset(dataset_uid)
-    if dataset is None:
-        raise LookupError(f"Market-data dataset {dataset_uid!s} does not exist.")
-    for triple, storage in ALPACA_STOCK_BARS_STORAGE_BY_TRIPLE.items():
-        if "/".join(triple) == dataset.key:
-            return storage, dataset
-    raise RuntimeError(f"No storage class is bound to dataset {dataset_uid!s}.")
+    return _shared_bar_updates._storage_for_dataset_uid(
+        dataset_uid,
+        storage_by_profile=ALPACA_STOCK_BARS_STORAGE_BY_TRIPLE,
+        provider_get_market_data_dataset=get_market_data_dataset,
+    )
 
 
 def query_price_observations(
@@ -163,84 +83,40 @@ def query_price_observations(
     offset: int = 0,
     ordering: str = "-time_index",
 ) -> tuple[list[dict[str, Any]], int]:
-    """Execute a bounded, governed query; callers cannot supply SQL."""
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import func, select
-
+    from alpaca_connectors.assets.resolution import assets_by_unique_identifiers
     from alpaca_connectors.runtime import start_markets_engine
 
-    storage, _ = _storage_for_dataset_uid(dataset_uid)
-    runtime = start_markets_engine()
-    statement = select(storage)
-    if asset_uids:
-        resolved_identifiers = _asset_identifiers_from_uids(asset_uids)
-        statement = statement.where(storage.asset_identifier.in_(resolved_identifiers))
-    if asset_identifiers:
-        statement = statement.where(storage.asset_identifier.in_(asset_identifiers))
-    if start is not None:
-        statement = statement.where(storage.time_index >= start)
-    if end is not None:
-        statement = statement.where(storage.time_index <= end)
-    descending = ordering.startswith("-")
-    ordering_key = ordering.removeprefix("-")
-    ordering_columns = {
-        "time_index": storage.time_index,
-        "asset_identifier": storage.asset_identifier,
-    }
-    if ordering_key not in ordering_columns:
-        raise ValueError(f"Unsupported price-observation ordering {ordering!r}.")
-    ordering_column = ordering_columns[ordering_key]
-    ordering_expression = ordering_column.desc() if descending else ordering_column.asc()
-    statement = statement.order_by(
-        ordering_expression,
-        storage.time_index.desc(),
-        storage.asset_identifier.asc(),
+    return _shared_bar_updates.query_price_observations(
+        dataset_uid,
+        asset_uids=asset_uids,
+        asset_identifiers=asset_identifiers,
+        start=start,
+        end=end,
+        limit=limit,
+        offset=offset,
+        ordering=ordering,
+        start_markets_engine=start_markets_engine,
+        assets_by_unique_identifiers=assets_by_unique_identifiers,
+        operation_result_rows=operation_result_rows,
+        asset_identifiers_from_uids=_asset_identifiers_from_uids,
+        storage_for_dataset_uid=_storage_for_dataset_uid,
     )
-    count_statement = select(func.count().label("count")).select_from(statement.subquery())
-    page_operation = compile_markets_statement(
-        statement.limit(limit).offset(offset),
-        context=runtime.context,
-        operation="select",
-    )
-    count_operation = compile_markets_statement(
-        count_statement,
-        context=runtime.context,
-        operation="select",
-    )
-    rows = operation_result_rows(execute_markets_operation(page_operation, context=runtime.context))
-    count_rows = operation_result_rows(
-        execute_markets_operation(count_operation, context=runtime.context)
-    )
-    total = int(count_rows[0].get("count", 0)) if count_rows else 0
-    from alpaca_connectors.assets.resolution import assets_by_unique_identifiers
-
-    identifiers = list(dict.fromkeys(str(row["asset_identifier"]) for row in rows))
-    assets_by_identifier = assets_by_unique_identifiers(identifiers)
-    for row in rows:
-        identifier = str(row["asset_identifier"])
-        asset = assets_by_identifier.get(identifier)
-        row["asset_uid"] = str(asset.uid) if asset else None
-    return rows, total
 
 
 def _asset_identifiers_from_uids(asset_uids: list[str]) -> list[str]:
     from alpaca_connectors.assets.resolution import assets_by_uids
 
-    assets = assets_by_uids(asset_uids)
-    missing = [str(asset_uid) for asset_uid in asset_uids if str(asset_uid) not in assets]
-    if missing:
-        raise LookupError(f"These Asset UIDs do not exist: {sorted(missing)!r}")
-    return [assets[str(asset_uid)].unique_identifier for asset_uid in asset_uids]
+    return _shared_bar_updates._asset_identifiers_from_uids(
+        asset_uids, assets_by_uids=assets_by_uids
+    )
 
 
 def _asset_uids_from_identifiers(asset_identifiers: list[str]) -> list[str]:
     from alpaca_connectors.assets.resolution import assets_by_unique_identifiers
 
-    assets = assets_by_unique_identifiers(asset_identifiers)
-    missing = [identifier for identifier in asset_identifiers if identifier not in assets]
-    if missing:
-        raise LookupError(f"These Asset identifiers do not exist: {sorted(missing)!r}")
-    return [str(assets[identifier].uid) for identifier in asset_identifiers]
+    return _shared_bar_updates._asset_uids_from_identifiers(
+        asset_identifiers, assets_by_unique_identifiers=assets_by_unique_identifiers
+    )
 
 
 def last_final_daily_close(now: dt.datetime | None = None) -> dt.datetime:
@@ -290,63 +166,20 @@ def daily_bars_current_through(
     *,
     now: dt.datetime | None = None,
 ) -> dt.datetime | None:
-    """The last final session close when every asset already holds its bar, else None.
-
-    One read of the profile's bars table: each asset's latest bar. A daily profile whose assets
-    all hold the bar of ``last_final_daily_close`` has nothing for the bars update to fetch. Any
-    other frequency, an asset without that bar, or no asset answers None: the update runs.
-    """
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import func, select
-
     from alpaca_connectors.market_data.alpaca_bars_support import normalize_frequency_id
     from alpaca_connectors.market_data.storage import storage_for
-    from alpaca_connectors.markets_api import read_in_batches
     from alpaca_connectors.runtime import start_markets_engine
 
-    identifiers = sorted({str(identifier) for identifier in asset_identifiers})
-    if normalize_frequency_id(profile[0]) != "1d" or not identifiers:
-        return None
-    close = last_final_daily_close(now)
-    storage = storage_for(*profile)
-    runtime = start_markets_engine()
-
-    def latest(batch: list[str]) -> list[dict[str, Any]]:
-        statement = (
-            select(
-                storage.asset_identifier.label("asset_identifier"),
-                func.max(storage.time_index).label("latest_observation"),
-            )
-            .where(storage.asset_identifier.in_(batch))
-            .group_by(storage.asset_identifier)
-        )
-        operation = compile_markets_statement(
-            statement, context=runtime.context, operation="select"
-        )
-        return operation_result_rows(execute_markets_operation(operation, context=runtime.context))
-
-    held = {
-        str(row["asset_identifier"]): _utc_time(row["latest_observation"])
-        for row in read_in_batches(latest, identifiers)
-    }
-    if all(
-        held.get(identifier) is not None and held[identifier] >= close for identifier in identifiers
-    ):
-        return close
-    return None
-
-
-def _utc_time(value: Any) -> dt.datetime | None:
-    if value is None:
-        return None
-    if isinstance(value, str):
-        value = dt.datetime.fromisoformat(value)
-    to_pydatetime = getattr(value, "to_pydatetime", None)
-    if to_pydatetime is not None:
-        value = to_pydatetime()
-    if value.tzinfo is None:
-        return value.replace(tzinfo=dt.UTC)
-    return value.astimezone(dt.UTC)
+    return _shared_bar_updates.daily_bars_current_through(
+        profile,
+        asset_identifiers,
+        now=now,
+        normalize_frequency_id=normalize_frequency_id,
+        storage_for=storage_for,
+        start_markets_engine=start_markets_engine,
+        provider_last_final_daily_close=last_final_daily_close,
+        operation_result_rows=operation_result_rows,
+    )
 
 
 def build_market_data_update(
@@ -354,14 +187,6 @@ def build_market_data_update(
     configuration_uid: uuid.UUID | str,
     hash_namespace: str | None = None,
 ) -> tuple[Any, dict[str, Any]]:
-    """Resolve one stored configuration into an updater without resolving Secrets.
-
-    The resolver performs governed reads only. In particular it does not contact Alpaca, an
-    ``account_holdings`` source never captures a new snapshot, and a ``portfolios`` source reads
-    no time series (ADR 0024). A ``portfolios`` configuration runs as its account's
-    ``AccountStockBars`` of its profile (ADR 0033, decision 5), the updater a portfolio run's graph
-    builds, so the account's bars have one update record.
-    """
     from alpaca_connectors.account.services import get_account_registration
     from alpaca_connectors.holdings import resolve_recent_account_holdings_assets
     from alpaca_connectors.market_data.account_bars import (
@@ -379,84 +204,28 @@ def build_market_data_update(
     from alpaca_connectors.market_data.storage import storage_for
     from alpaca_connectors.runtime import account_runtime_models, start_markets_engine
 
-    start_markets_engine(models=account_runtime_models())
-    configuration = get_bar_configuration(configuration_uid)
-    if configuration is None:
-        raise LookupError(f"Bar configuration {configuration_uid!s} does not exist.")
-    if not configuration.enabled:
-        raise ValueError(f"Bar configuration {configuration_uid!s} is disabled.")
-    # A feed runs with its account's keys, a portfolio's own configuration with its
-    # portfolio's account's (ADR 0028, decision 4).
-    keys_account_uid = bar_configuration_account_uid(configuration)
-    registration = get_account_registration(keys_account_uid)
-    if registration is None:
-        raise LookupError(f"Alpaca account registration {keys_account_uid!s} does not exist.")
-
-    triple = (
-        configuration.frequency_id,
-        configuration.feed,
-        configuration.adjustment,
+    return _shared_bar_updates.build_market_data_update(
+        configuration_uid=configuration_uid,
+        hash_namespace=hash_namespace,
+        ports=_shared_bar_updates.BuildMarketDataUpdatePorts(
+            get_account_registration=get_account_registration,
+            resolve_recent_account_holdings_assets=resolve_recent_account_holdings_assets,
+            AccountBars=AccountStockBars,
+            AccountBarsConfig=AccountStockBarsConfig,
+            BarsConfig=AlpacaStockBarsConfig,
+            BarsNode=AlpacaStockBarsNode,
+            bar_configuration_account_uid=bar_configuration_account_uid,
+            get_bar_configuration=get_bar_configuration,
+            storage_for=storage_for,
+            account_runtime_models=account_runtime_models,
+            start_markets_engine=start_markets_engine,
+            asdict=asdict,
+            asset_identifiers_from_uids=_asset_identifiers_from_uids,
+            asset_uids_from_identifiers=_asset_uids_from_identifiers,
+            dataset_from_storage=_dataset_from_storage,
+            venue=VENUE,
+        ),
     )
-    storage = storage_for(*triple)
-    dataset = _dataset_from_storage(triple, storage)
-    source_snapshot: dict[str, Any] | None = None
-    node: Any = None
-    runtime_config_values: dict[str, Any] = {
-        "frequency_id": configuration.frequency_id,
-        "feed": configuration.feed,
-        "adjustment": configuration.adjustment,
-        "asset_source": configuration.asset_source,
-    }
-    if configuration.asset_source == "assets":
-        asset_uids = [str(asset_uid) for asset_uid in configuration.asset_uids]
-        identifiers = _asset_identifiers_from_uids(asset_uids)
-        runtime_config_values["asset_list"] = identifiers
-    elif configuration.asset_source == "portfolios":
-        node = AccountStockBars(
-            AccountStockBarsConfig(
-                account_uid=keys_account_uid,
-                frequency_id=configuration.frequency_id,
-                feed=configuration.feed,
-                adjustment=configuration.adjustment,
-            ),
-            hash_namespace=hash_namespace,
-        )
-        account_scope = node.account_scope()
-        identifiers = list(account_scope.asset_identifiers)
-        asset_uids = _asset_uids_from_identifiers(identifiers) if identifiers else []
-        source_snapshot = account_scope.snapshot()
-    else:
-        account_scope = resolve_recent_account_holdings_assets(configuration.account_uid)
-        identifiers = account_scope.asset_identifiers
-        asset_uids = account_scope.asset_uids
-        source_snapshot = {
-            "holdings_set_uid": account_scope.holdings_set_uid,
-            "snapshot_time": account_scope.snapshot_time,
-            "max_age_days": 30,
-        }
-        runtime_config_values["account_uid"] = configuration.account_uid
-    if not identifiers:
-        raise ValueError("The stored bar configuration resolves to no assets.")
-
-    if node is None:
-        node = AlpacaStockBarsNode(
-            config=AlpacaStockBarsConfig(**runtime_config_values),
-            resolved_asset_identifiers=identifiers,
-            hash_namespace=hash_namespace,
-        )
-    summary = {
-        "configuration": configuration.model_dump(mode="json"),
-        "dataset": asdict(dataset),
-        "account_uid": str(keys_account_uid),
-        "asset_source": configuration.asset_source,
-        "asset_count": len(identifiers),
-        "asset_uids": asset_uids,
-        "asset_identifiers": identifiers,
-        "source_snapshot": source_snapshot,
-        "update_hash": node.update_hash,
-        "hash_namespace": hash_namespace,
-    }
-    return node, summary
 
 
 def resolve_market_data_update(
@@ -464,12 +233,11 @@ def resolve_market_data_update(
     configuration_uid: uuid.UUID | str,
     hash_namespace: str | None = None,
 ) -> dict[str, Any]:
-    """Return the current resolved source, output, and updater identity without executing."""
-    _, summary = build_market_data_update(
+    return _shared_bar_updates.resolve_market_data_update(
         configuration_uid=configuration_uid,
         hash_namespace=hash_namespace,
+        provider_build_market_data_update=build_market_data_update,
     )
-    return summary
 
 
 def execute_market_data_update(
@@ -480,38 +248,16 @@ def execute_market_data_update(
     from alpaca_connectors.account.services import get_account_registration
     from alpaca_connectors.market_data.storage import storage_for
 
-    node, summary = build_market_data_update(
+    return _shared_bar_updates.execute_market_data_update(
         configuration_uid=configuration_uid,
         hash_namespace=hash_namespace,
+        get_account_registration=get_account_registration,
+        storage_for=storage_for,
+        physical_dataset_update_statistics=_physical_dataset_update_statistics,
+        provider_build_market_data_update=build_market_data_update,
+        attach_clients=_attach_clients,
+        venue=VENUE,
     )
-    registration = get_account_registration(summary["account_uid"])
-    if registration is None:
-        raise LookupError(f"Alpaca account registration {summary['account_uid']!s} does not exist.")
-    credentials = resolve_registered_alpaca_credentials(registration)
-    node._historical_client = build_alpaca_historical_data_client(credentials=credentials)
-    node._trading_client = build_alpaca_trading_client(
-        credentials=credentials,
-        paper=bool(registration["is_paper"]),
-    )
-    configuration = summary["configuration"]
-    storage = storage_for(
-        configuration["frequency_id"],
-        configuration["feed"],
-        configuration["adjustment"],
-    )
-    # Physical rows are authoritative for resumable source ingestion. This matters after a
-    # deliberate schema rebuild: the platform can retain a previous successful TableUpdate's
-    # progress even though the rebuilt table is empty or only partially refilled.
-    override_update_stats = node.scope_update_statistics_to_assets(
-        _physical_dataset_update_statistics(storage)
-    )
-    error_on_last_update, result = node.run(override_update_stats=override_update_stats)
-    if error_on_last_update:
-        raise RuntimeError("Alpaca market-data update reported an error.")
-    return {
-        **summary,
-        "rows_persisted": 0 if result is None else len(result),
-    }
 
 
 __all__ = [
@@ -526,3 +272,12 @@ __all__ = [
     "query_price_observations",
     "resolve_market_data_update",
 ]
+
+
+def _attach_clients(node: Any, registration: dict[str, Any]) -> None:
+    credentials = resolve_registered_alpaca_credentials(registration)
+    node._historical_client = build_alpaca_historical_data_client(credentials=credentials)
+    node._trading_client = build_alpaca_trading_client(
+        credentials=credentials,
+        paper=bool(registration["is_paper"]),
+    )

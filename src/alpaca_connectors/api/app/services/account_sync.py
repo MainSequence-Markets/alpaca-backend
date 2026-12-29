@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-import uuid
 from collections.abc import Mapping
 from dataclasses import asdict
 from typing import Any
@@ -20,7 +19,11 @@ from ms_markets_connectors.contracts.account_sync import (
     AccountSyncOperation as AccountSyncOperationResponse,
 )
 from ms_markets_connectors.contracts.account_sync import AccountSyncResult
-from pydantic import ValidationError
+from ms_markets_connectors.fastapi import account_sync as _shared_account_sync
+from ms_markets_connectors.fastapi.account_sync import (
+    deferred_allocation,  # noqa: F401
+    operation_response,
+)
 
 from alpaca_connectors.account.credentials import (
     build_alpaca_trading_client,
@@ -37,7 +40,6 @@ from alpaca_connectors.holdings.allocation import (
 )
 from alpaca_connectors.holdings.sizing import PortfolioRebalancePending
 from alpaca_connectors.operations.account_sync import (
-    AccountSyncOperation,
     StepTimes,
     fail_account_sync_operation,
     get_account_sync_operation,
@@ -56,56 +58,10 @@ SYNC_FAILED = OperationError(
 )
 
 
-def operation_response(operation: AccountSyncOperation) -> AccountSyncOperationResponse:
-    return AccountSyncOperationResponse(
-        operation_uid=str(operation.uid),
-        action=operation.action,
-        status=operation.status,
-        current_step=operation.current_step,
-        steps=[step.model_dump(mode="json") for step in operation.steps],
-        request=operation.request,
-        result=operation.result,
-        error=operation.error.model_dump(mode="json") if operation.error else None,
-        created_at=operation.created_at,
-        started_at=operation.started_at,
-        updated_at=operation.updated_at,
-        completed_at=operation.completed_at,
-    )
-
-
 def sync_error(exc: Exception) -> OperationError:
-    """The public error of a capture that failed, as the account routes would answer it.
-
-    The API's error mapping already keeps exception internals and key values out of its
-    messages; any detail without that shape becomes the generic retryable failure.
-    """
-    detail = api_http_error(exc).detail
-    if isinstance(detail, dict):
-        try:
-            return OperationError(
-                code=detail["code"],
-                message=detail["message"],
-                retryable=bool(detail.get("retryable", False)),
-            )
-        except (KeyError, ValidationError):
-            pass
-    return SYNC_FAILED
-
-
-def deferred_allocation(pending: PortfolioRebalancePending) -> dict[str, Any]:
-    """The result's ``allocation_deferred``: the portfolios the allocation waits for (issue #48)."""
-    return {
-        "code": pending.code,
-        "message": str(pending),
-        "portfolios": [
-            {
-                "portfolio_uid": portfolio.portfolio_uid,
-                "first_rebalance_at": portfolio.first_rebalance_at,
-                "recorded": portfolio.recorded,
-            }
-            for portfolio in pending.portfolios
-        ],
-    }
+    return _shared_account_sync.sync_error(
+        exc, sync_failed=SYNC_FAILED, api_http_error=api_http_error
+    )
 
 
 def sync_result(
@@ -114,21 +70,8 @@ def sync_result(
     *,
     deferred: PortfolioRebalancePending | None = None,
 ) -> AccountSyncResult:
-    allocation = allocation or FundAllocationResult()
-    return AccountSyncResult(
-        account_uid=str(captured["account_uid"]),
-        holdings_set_uid=(
-            str(captured["holdings_set_uid"])
-            if captured.get("holdings_set_uid") is not None
-            else None
-        ),
-        time_index=captured["time_index"],
-        holdings_rows=int(captured["holdings_rows"]),
-        position_set_uid=allocation.position_set_uid,
-        allocation_applied=allocation.allocation_applied,
-        lines=list(allocation.lines),
-        allocation_deferred=deferred_allocation(deferred) if deferred is not None else None,
-        extra={"unresolved_symbols": list(captured.get("unresolved_symbols") or [])},
+    return _shared_account_sync.sync_result(
+        captured, allocation, deferred=deferred, FundAllocationResult=FundAllocationResult
     )
 
 
@@ -222,15 +165,14 @@ def _credentials_or_error(registration: Mapping[str, Any] | None) -> Any:
 
 
 def _target_or_error(account_uid: str) -> Any:
-    """The account's target in force, read alongside the capture; the error, as Markets refused
-    it, is raised at the size step, so a capture that publishes nothing never meets it."""
     from alpaca_connectors.holdings.allocation import markets_refusal
     from alpaca_connectors.markets_api import account_target_positions
 
-    try:
-        return account_target_positions(account_uid)
-    except Exception as exc:  # noqa: BLE001 - raised at the size step
-        return markets_refusal(exc)
+    return _shared_account_sync._target_or_error(
+        account_uid,
+        markets_refusal=markets_refusal,
+        account_target_positions=account_target_positions,
+    )
 
 
 def get_sync_operation(
@@ -238,15 +180,9 @@ def get_sync_operation(
     *,
     owner: AccountOwner,
 ) -> AccountSyncOperationResponse | None:
-    """Return the operation to the owner it ran for; anyone else gets None, as for a missing one."""
-    try:
-        uid = uuid.UUID(operation_uid)
-    except ValueError:
-        return None
-    operation = get_account_sync_operation(uid)
-    if operation is None or operation.owner != owner:
-        return None
-    return operation_response(operation)
+    return _shared_account_sync.get_sync_operation(
+        operation_uid, owner=owner, get_account_sync_operation=get_account_sync_operation
+    )
 
 
 __all__ = ["get_sync_operation", "operation_response", "sync_account", "sync_error"]

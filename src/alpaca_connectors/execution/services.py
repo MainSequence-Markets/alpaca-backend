@@ -23,22 +23,29 @@ Agent has no tool over this module (ADR 0016): it is an HTTP capability for appl
 from __future__ import annotations
 
 import datetime as dt
-import json
 import logging
-import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
 from functools import partial
-from typing import Any, Protocol
+from typing import Any
 
+from ms_markets_connectors.services import order_batches as _shared_order_batches
 from ms_markets_connectors.services.execution import (
     MarketsOrderReservations,
-    order_identity,
     reconcile,
-    verify_batch,
     verify_intent,
     verify_reservation,
+)
+from ms_markets_connectors.services.order_batches import (
+    ExecutionDependencies,
+    ExecutionLedger,
+    OrderBatchPreflight,
+    OrderBatchResult,
+    _answer,
+    _enum_str,
+    _float,
+    _require_batch,
+    _same_uid,
 )
 
 from alpaca_connectors.execution.orders import (
@@ -58,82 +65,21 @@ from alpaca_connectors.execution.orders import (
     rejected_record,
 )
 from alpaca_connectors.holdings.account import DEFAULT_CASH_ASSET_IDENTIFIER
+from alpaca_connectors.provider_identity import VENUE
 
 logger = logging.getLogger(__name__)
 
 LEDGER_SOURCE = "alpaca-connectors"
-PREFLIGHT_CONTRACT = "command-center.bulk_action_preflight@v1"
+
 # Alpaca's own buying-power rule is the authority; this tolerance only absorbs rounding in the
 # estimate built from the latest trade prices.
 BUYING_POWER_TOLERANCE = 0.01
 ALPACA_MESSAGE_LIMIT = 240
 
 
-def _utc_now() -> dt.datetime:
-    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
-
-
-def _enum_str(value: Any) -> str | None:
-    if value is None:
-        return None
-    return str(value.value if hasattr(value, "value") else value)
-
-
-def _float(value: Any) -> float | None:
-    try:
-        return None if value in (None, "") else float(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def _same_uid(left: Any, right: Any) -> bool:
-    try:
-        return uuid.UUID(str(left)) == uuid.UUID(str(right))
-    except (TypeError, ValueError):
-        return str(left) == str(right)
-
-
-def _json_safe(value: Any) -> Any:
-    return json.loads(json.dumps(value, default=str))
-
-
 # --------------------------------------------------------------------------------------------------
 # collaborators
 # --------------------------------------------------------------------------------------------------
-
-
-class ExecutionLedger(Protocol):
-    """The ms-markets rows the execution keeps; an in-memory double stands in for tests."""
-
-    def get_batch(self, batch_id: str) -> Any | None: ...
-
-    def list_batches(self, account_uid: str, *, limit: int = 500) -> list[Any]: ...
-
-    def claim_batch(
-        self, *, batch_id: str, account_uid: str, when: dt.datetime, metadata: dict[str, Any]
-    ) -> Any: ...
-
-    def reserved_orders(self, account_identifier: str, client_ids: list[str]) -> list[Any]: ...
-
-    def create_batch(
-        self,
-        *,
-        batch_id: str,
-        account_uid: str,
-        target_time: dt.datetime,
-        received_time: dt.datetime,
-        status: str,
-        metadata: dict[str, Any],
-        orders: list[dict[str, Any]],
-    ) -> Any: ...
-
-    def update_batch(self, batch_uid: Any, **values: Any) -> None: ...
-
-    def registered_asset_identifiers(self, identifiers: Sequence[str]) -> set[str]: ...
-
-    def ensure_cash_asset(self) -> str: ...
-
-    def write_execution(self, entries: list[dict[str, Any]]) -> None: ...
 
 
 def _refused(label: str, failed: Sequence[Any]) -> None:
@@ -250,27 +196,6 @@ def alpaca_latest_trade_prices(credentials: Any) -> PriceReader:
     return read
 
 
-@dataclass(slots=True)
-class ExecutionDependencies:
-    """Everything the execution touches outside its own logic."""
-
-    client: Any
-    ledger: ExecutionLedger
-    price_reader: PriceReader
-    capture_holdings: Callable[[], Any]
-    # Sizes the account's target and allocates the snapshot a capture just published (ADR 0023);
-    # the second argument is the target ``read_target`` answered, or ``UNREAD`` to read it there.
-    allocate_holdings: Callable[[Any, Any], Any] | None = None
-    # Reads the account's target in force; it runs alongside the capture after fills (issue #46).
-    read_target: Callable[[], Any] | None = None
-    now: Callable[[], dt.datetime] = _utc_now
-    sleep: Callable[[float], None] = time.sleep
-    # Sells are placed before buys; when a batch has both, the buys wait this long for the sells to
-    # settle so a cash account's buying power reflects them. Alpaca decides the buys after that.
-    settle_timeout_seconds: float = 10.0
-    poll_interval_seconds: float = 0.5
-
-
 def load_account_registration(account_uid: str) -> dict[str, Any]:
     """The registered account, or ``LookupError`` (404) when it is not an Alpaca registration."""
     from alpaca_connectors.account.services import get_account_registration
@@ -334,111 +259,26 @@ def _markets_ledger() -> MarketsExecutionLedger:
     return MarketsExecutionLedger()
 
 
-def _settled(call: Callable[[], Any]) -> Any:
-    """``call``'s answer, or the exception it raised: a read made ahead, alongside others, whose
-    failure is raised where the read used to be made."""
-    try:
-        return call()
-    except Exception as exc:  # noqa: BLE001 - raised where the answer is used
-        return exc
-
-
-def _answer(value: Any) -> Any:
-    """A ``_settled`` answer, raising the exception it holds."""
-    if isinstance(value, Exception):
-        raise value
-    return value
-
-
 def _start(
     account_uid: str,
     batch_id: str,
     deps: ExecutionDependencies | None,
     asset_identifiers: Sequence[str] | None = None,
 ) -> tuple[dict[str, Any], ExecutionDependencies, Any, Any]:
-    """The registration, the order batch and, for a submission, its registered assets.
-
-    None of the three needs another, so they are read together (issue #46); the registration's
-    failure is raised first, then the batch's, as when they were read in turn. The registered
-    assets answer as ``_settled``: the pre-trade checks raise a failed read where they use it.
-    The dependencies are then opened with the registration's keys.
-    """
-    from alpaca_connectors.markets_api import all_together
-
-    ledger = deps.ledger if deps is not None else _markets_ledger()
-    registration, batch, registered = all_together(
-        lambda: load_account_registration(account_uid),
-        lambda: ledger.get_batch(batch_id),
-        lambda: (
-            None
-            if asset_identifiers is None
-            else _settled(lambda: ledger.registered_asset_identifiers(list(asset_identifiers)))
-        ),
+    return _shared_order_batches._start(
+        account_uid,
+        batch_id,
+        deps,
+        asset_identifiers,
+        markets_ledger=_markets_ledger,
+        provider_build_dependencies=build_dependencies,
+        provider_load_account_registration=load_account_registration,
     )
-    deps = deps or build_dependencies(account_uid, registration, ledger=ledger)
-    return registration, deps, batch, registered
 
 
 # --------------------------------------------------------------------------------------------------
 # results
 # --------------------------------------------------------------------------------------------------
-
-
-@dataclass(slots=True)
-class OrderBatchPreflight:
-    batch_id: str
-    account_uid: str
-    orders: list[OrderRecord]
-    blockers: list[PreTradeCheck] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
-
-    @property
-    def allowed(self) -> bool:
-        return not self.blockers
-
-    def as_payload(self) -> dict[str, Any]:
-        return {
-            "contract": PREFLIGHT_CONTRACT,
-            "allowed": self.allowed,
-            "detail": (
-                "The batch passes every pre-trade check."
-                if self.allowed
-                else "One or more pre-trade checks refuse the batch."
-            ),
-            "matched_count": len(self.orders),
-            "blockers": [check.message for check in self.blockers],
-            "warnings": list(self.warnings),
-            "checks": [check.as_payload() for check in self.blockers],
-            "batch_id": self.batch_id,
-            "account_uid": self.account_uid,
-        }
-
-
-@dataclass(slots=True)
-class OrderBatchResult:
-    batch_id: str
-    account_uid: str
-    status: str
-    orders: list[OrderRecord]
-    accepted: bool = True
-    message: str | None = None
-    warnings: list[str] = field(default_factory=list)
-    holdings_set_uid: str | None = None
-    # The time of that snapshot: an allocation in Markets is addressed by it (ADR 0023).
-    holdings_time: dt.datetime | None = None
-
-    def as_payload(self) -> dict[str, Any]:
-        return {
-            "batch_id": self.batch_id,
-            "account_uid": self.account_uid,
-            "status": self.status,
-            "accepted": self.accepted,
-            "message": self.message,
-            "warnings": list(self.warnings),
-            "holdings_set_uid": self.holdings_set_uid,
-            "holdings_time": self.holdings_time,
-            "orders": [record.to_payload() for record in self.orders],
-        }
 
 
 # --------------------------------------------------------------------------------------------------
@@ -470,70 +310,20 @@ def _reject_credentials_if_unauthorized(exc: Exception) -> None:
 
 
 def _validate_legs(submission: OrderBatchSubmission) -> list[PreTradeCheck]:
-    checks: list[PreTradeCheck] = []
-    seen: set[str] = set()
-    for leg in submission.legs:
-        if leg.client_order_id in seen:
-            checks.append(
-                PreTradeCheck(
-                    "duplicate_client_order_id",
-                    "Every order in a batch needs its own client_order_id.",
-                    leg.client_order_id,
-                )
-            )
-        seen.add(leg.client_order_id)
-        if leg.order_type not in SUPPORTED_ORDER_TYPES:
-            checks.append(
-                PreTradeCheck(
-                    "unsupported_order_type",
-                    "Only market orders are supported.",
-                    leg.client_order_id,
-                )
-            )
-        if leg.time_in_force not in SUPPORTED_TIME_IN_FORCE:
-            checks.append(
-                PreTradeCheck(
-                    "unsupported_time_in_force",
-                    "Only day orders are supported.",
-                    leg.client_order_id,
-                )
-            )
-        if not leg.quantity or leg.quantity <= 0:
-            checks.append(
-                PreTradeCheck(
-                    "invalid_quantity",
-                    "The order quantity must be greater than zero.",
-                    leg.client_order_id,
-                )
-            )
-    return checks
+    return _shared_order_batches._validate_legs(
+        submission,
+        PreTradeCheck=PreTradeCheck,
+        supported_order_types=SUPPORTED_ORDER_TYPES,
+        supported_time_in_force=SUPPORTED_TIME_IN_FORCE,
+    )
 
 
 def _registration_checks(registration: dict[str, Any]) -> list[PreTradeCheck]:
-    """This connector's own rule on the account, which Alpaca cannot enforce."""
-    if not bool(registration.get("account_is_active", True)):
-        return [PreTradeCheck("account_inactive", "The account registration is not active.")]
-    return []
+    return _shared_order_batches._registration_checks(registration, PreTradeCheck=PreTradeCheck)
 
 
 def _account_checks(account: Any) -> list[PreTradeCheck]:
-    """What Alpaca refuses an order for on the account's own state."""
-    checks: list[PreTradeCheck] = []
-    status = (_enum_str(getattr(account, "status", None)) or "").upper()
-    if status != "ACTIVE":
-        checks.append(
-            PreTradeCheck(
-                "account_not_tradable", f"The Alpaca account status is {status or 'unknown'}."
-            )
-        )
-    for flag, reason in (
-        ("trading_blocked", "trading is blocked on the Alpaca account"),
-        ("account_blocked", "the Alpaca account is blocked"),
-        ("trade_suspended_by_user", "the account holder suspended trading"),
-    ):
-        if bool(getattr(account, flag, False)):
-            checks.append(PreTradeCheck("account_not_tradable", f"Orders are refused: {reason}."))
-    return checks
+    return _shared_order_batches._account_checks(account, PreTradeCheck=PreTradeCheck, venue=VENUE)
 
 
 def _live_alpaca_asset(client: Any, asset_id: uuid.UUID) -> Any | None:
@@ -548,12 +338,9 @@ def _live_alpaca_asset(client: Any, asset_id: uuid.UUID) -> Any | None:
 
 
 def _readable_identifiers(submission: OrderBatchSubmission) -> dict[str, uuid.UUID]:
-    """The batch's Alpaca asset identifiers and their asset ids, in leg order."""
-    asset_ids = {
-        leg.asset_identifier: parse_alpaca_asset_identifier(leg.asset_identifier)
-        for leg in submission.legs
-    }
-    return {identifier: asset_id for identifier, asset_id in asset_ids.items() if asset_id}
+    return _shared_order_batches._readable_identifiers(
+        submission, parse_asset_identifier=parse_alpaca_asset_identifier
+    )
 
 
 def _resolve_assets(
@@ -574,9 +361,6 @@ def _resolve_assets(
     """
     from alpaca_connectors.markets_api import each_together
 
-    checks: list[PreTradeCheck] = []
-    warnings: list[str] = []
-    records: list[OrderRecord] = []
     readable = _readable_identifiers(submission)
     if registered is None:
         registered = deps.ledger.registered_asset_identifiers(list(readable))
@@ -588,134 +372,31 @@ def _resolve_assets(
             strict=True,
         )
     )
-    for leg in submission.legs:
-        record = OrderRecord.from_leg(leg)
-        asset_id = readable.get(leg.asset_identifier)
-        if asset_id is None:
-            checks.append(
-                PreTradeCheck(
-                    "unknown_asset",
-                    "The asset identifier is not an Alpaca asset (ALPACA::<uuid>).",
-                    leg.client_order_id,
-                )
-            )
-            records.append(record)
-            continue
-        if leg.asset_identifier not in registered:
-            checks.append(
-                PreTradeCheck(
-                    "asset_not_registered",
-                    "The asset is not registered in this connector; register it first.",
-                    leg.client_order_id,
-                )
-            )
-        asset = live_assets.get(leg.asset_identifier)
-        if asset is None:
-            checks.append(
-                PreTradeCheck(
-                    "unknown_asset", "Alpaca does not know this asset.", leg.client_order_id
-                )
-            )
-            records.append(record)
-            continue
-        venue_symbol = str(getattr(asset, "symbol", "") or "").upper() or leg.symbol
-        if venue_symbol != leg.symbol.upper():
-            warnings.append(
-                f"{leg.client_order_id}: Alpaca lists the asset as {venue_symbol}; the order is "
-                "placed under that symbol."
-            )
-        record.venue_symbol = venue_symbol
-        record.alpaca_asset_id = str(asset_id)
-        if not venue_rules:
-            records.append(record)
-            continue
-        tradable = bool(getattr(asset, "tradable", False))
-        asset_status = (_enum_str(getattr(asset, "status", None)) or "active").lower()
-        if not tradable or asset_status != "active":
-            checks.append(
-                PreTradeCheck(
-                    "asset_not_tradable",
-                    f"{venue_symbol} is not tradable at Alpaca.",
-                    leg.client_order_id,
-                )
-            )
-        if not is_whole_quantity(leg.quantity) and not bool(getattr(asset, "fractionable", False)):
-            checks.append(
-                PreTradeCheck(
-                    "fractional_quantity_not_allowed",
-                    f"{venue_symbol} trades in whole shares only.",
-                    leg.client_order_id,
-                )
-            )
-        records.append(record)
-    return records, checks, warnings
+    return _shared_order_batches.resolve_order_assets(
+        submission,
+        venue=VENUE,
+        readable=readable,
+        registered=registered,
+        live_assets=live_assets,
+        record_type=OrderRecord,
+        venue_rules=venue_rules,
+        invalid_identifier_message="The asset identifier is not an Alpaca asset (ALPACA::<uuid>).",
+    )
 
 
 def _market_hours_check(
     deps: ExecutionDependencies, submission: OrderBatchSubmission
 ) -> list[PreTradeCheck]:
-    clock = deps.client.get_clock()
-    if bool(getattr(clock, "is_open", False)) or submission.queue_when_closed:
-        return []
-    next_open = getattr(clock, "next_open", None)
-    opens = f" It next opens at {next_open.isoformat()}." if next_open is not None else ""
-    return [
-        PreTradeCheck(
-            "market_closed",
-            "The market is closed." + opens + " Set queue_when_closed to queue the orders for "
-            "the next session.",
-        )
-    ]
+    return _shared_order_batches._market_hours_check(deps, submission, PreTradeCheck=PreTradeCheck)
 
 
 def _buying_power_check(
     deps: ExecutionDependencies, account: Any, records: list[OrderRecord]
 ) -> tuple[list[PreTradeCheck], list[str]]:
     """Estimate the net cash the buys need against Alpaca's buying power."""
-    warnings: list[str] = []
-    buys = [record for record in records if record.side == "buy"]
-    if not buys:
-        return [], warnings
-    symbols = [record.venue_symbol or record.symbol for record in records]
-    try:
-        prices = dict(deps.price_reader(symbols))
-    except Exception:
-        logger.warning("Latest trade prices are unavailable; buying power is not estimated.")
-        prices = {}
-    unpriced = [
-        record.client_order_id
-        for record in buys
-        if (record.venue_symbol or record.symbol) not in prices
-    ]
-    if unpriced:
-        warnings.append(
-            "Buying power was not estimated for "
-            + ", ".join(unpriced)
-            + ": no latest trade price. Alpaca decides at submission."
-        )
-        return [], warnings
-    required = sum(
-        record.quantity * prices[record.venue_symbol or record.symbol] for record in buys
-    ) - sum(
-        record.quantity * prices.get(record.venue_symbol or record.symbol, 0.0)
-        for record in records
-        if record.side == "sell"
+    return _shared_order_batches.cash_buying_power_check(
+        deps, account, records, venue=VENUE, tolerance=BUYING_POWER_TOLERANCE
     )
-    available = _float(getattr(account, "buying_power", None))
-    if available is None:
-        available = _float(getattr(account, "cash", None))
-    if available is None:
-        warnings.append("Alpaca reported no buying power; Alpaca decides at submission.")
-        return [], warnings
-    if required > available + BUYING_POWER_TOLERANCE:
-        return [
-            PreTradeCheck(
-                "insufficient_buying_power",
-                f"The buys need about {required:,.2f} net of the sells; the account's buying "
-                f"power is {available:,.2f}.",
-            )
-        ], warnings
-    return [], warnings
 
 
 def _read_account(deps: ExecutionDependencies, registration: dict[str, Any]) -> Any:
@@ -749,27 +430,17 @@ def _check_batch(
     The Alpaca account, the assets and the clock are read together (issue #46); a failed read
     raises in that order. The buying power waits for the account and the assets' venue symbols.
     """
-    from alpaca_connectors.markets_api import all_together
-
-    checks = _validate_legs(submission)
-    reads = [
-        lambda: _read_account(deps, registration),
-        lambda: _resolve_assets(deps, submission, registered, venue_rules=venue_rules),
-    ]
-    if venue_rules:
-        reads.append(lambda: _market_hours_check(deps, submission))
-    account, (records, asset_checks, warnings), *hours_checks = all_together(*reads)
-    checks.extend(_registration_checks(registration))
-    if venue_rules:
-        checks.extend(_account_checks(account))
-    checks.extend(asset_checks)
-    for found in hours_checks:
-        checks.extend(found)
-    if venue_rules and not checks:
-        power_checks, power_warnings = _buying_power_check(deps, account, records)
-        checks.extend(power_checks)
-        warnings.extend(power_warnings)
-    return records, checks, warnings
+    return _shared_order_batches.check_batch(
+        validate_legs=lambda: _validate_legs(submission),
+        read_account=lambda: _read_account(deps, registration),
+        resolve_assets=lambda: _resolve_assets(
+            deps, submission, registered, venue_rules=venue_rules
+        ),
+        registration_checks=lambda: _registration_checks(registration),
+        account_checks=_account_checks if venue_rules else None,
+        market_hours=partial(_market_hours_check, deps, submission) if venue_rules else None,
+        buying_power=partial(_buying_power_check, deps) if venue_rules else None,
+    )
 
 
 # --------------------------------------------------------------------------------------------------
@@ -835,14 +506,7 @@ def _refresh(deps: ExecutionDependencies, records: list[OrderRecord]) -> list[Or
 def _wait_for_terminal(
     deps: ExecutionDependencies, records: list[OrderRecord]
 ) -> list[OrderRecord]:
-    waited = 0.0
-    current = records
-    while True:
-        current = _refresh(deps, current)
-        if all(record.terminal for record in current) or waited >= deps.settle_timeout_seconds:
-            return current
-        deps.sleep(deps.poll_interval_seconds)
-        waited += deps.poll_interval_seconds
+    return _shared_order_batches._wait_for_terminal(deps, records, refresh=_refresh)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -851,25 +515,7 @@ def _wait_for_terminal(
 
 
 def _records_from_batch(batch: Any) -> list[OrderRecord]:
-    metadata = getattr(batch, "metadata_json", None) or {}
-    return [OrderRecord.from_payload(payload) for payload in metadata.get("orders") or []]
-
-
-def _require_batch(batch: Any | None, account_uid: str, batch_id: str) -> Any:
-    """The batch read for ``batch_id``, or ``LookupError`` when it is not this account's."""
-    if batch is None or not _same_uid(batch.target_account_uid, account_uid):
-        raise LookupError(f"Order batch {batch_id!s} does not exist for this account.")
-    return batch
-
-
-def _stored_time(value: Any) -> dt.datetime | None:
-    """A snapshot time kept in the batch metadata, read back as a datetime."""
-    if isinstance(value, dt.datetime):
-        return value
-    try:
-        return dt.datetime.fromisoformat(str(value)) if value else None
-    except ValueError:
-        return None
+    return _shared_order_batches._records_from_batch(batch, OrderRecord=OrderRecord)
 
 
 def _batch_metadata(
@@ -882,62 +528,31 @@ def _batch_metadata(
     previous: dict[str, Any] | None,
     holdings_time: dt.datetime | None = None,
 ) -> dict[str, Any]:
-    metadata = dict(previous or {})
-    metadata.update(
-        {
-            "source": LEDGER_SOURCE,
-            "venue": "alpaca",
-            "account_uid": str(registration["account_uid"]),
-            "account_identifier": str(registration["unique_identifier"]),
-            "is_paper": bool(registration["is_paper"]),
-            "orders": [record.to_payload() for record in records],
-            "warnings": list(warnings),
-            "last_sync_at": now.isoformat(),
-        }
+    return _shared_order_batches._batch_metadata(
+        registration,
+        records,
+        warnings=warnings,
+        now=now,
+        holdings_set_uid=holdings_set_uid,
+        previous=previous,
+        holdings_time=holdings_time,
+        ledger_source=LEDGER_SOURCE,
+        venue=VENUE,
     )
-    if holdings_set_uid is not None:
-        metadata["holdings_set_uid"] = holdings_set_uid
-    if holdings_time is not None:
-        metadata["holdings_time"] = holdings_time.isoformat()
-    return _json_safe(metadata)
 
 
 def _publish_after_fills(
     deps: ExecutionDependencies, account_uid: str
 ) -> tuple[Any | None, list[str]]:
-    """Publish a holdings snapshot after fills and allocate it like a sync's (ADR 0023).
-
-    The capture and the target read run together (issue #46). A failure of either step is a
-    warning, never an error. Answers the capture (None when it failed, which keeps the batch's
-    earlier snapshot) and the warnings.
-    """
     from alpaca_connectors.holdings.allocation import UNREAD
-    from alpaca_connectors.markets_api import all_together
 
-    read_target = deps.read_target
-    capture, target = all_together(
-        lambda: _settled(deps.capture_holdings),
-        lambda: _settled(read_target) if read_target is not None else UNREAD,
-    )
-    if isinstance(capture, Exception):
-        logger.error(
-            "Holdings snapshot after fills failed for account %s",
-            account_uid,
-            exc_info=capture,
-        )
-        warning = "The holdings snapshot after the fills could not be published; capture holdings."
-        return None, [warning]
-    warnings: list[str] = []
-    if getattr(capture, "holdings_set_uid", None) and deps.allocate_holdings is not None:
-        try:
-            deps.allocate_holdings(capture, _answer(target))
-        except Exception:
-            logger.exception("Fund allocation after fills failed for account %s", account_uid)
-            warnings.append(
-                "The holdings snapshot after the fills was published but could not be "
-                "allocated to the account's funds; sync the account."
-            )
-    return capture, warnings
+    return _shared_order_batches._publish_after_fills(deps, account_uid, unread_target=UNREAD)
+
+
+def _write_entries(deps: ExecutionDependencies, entries: list[dict[str, Any]]) -> None:
+    if any(entry["trades"] for entry in entries):
+        deps.ledger.ensure_cash_asset()
+    deps.ledger.write_execution(entries)
 
 
 def _persist(
@@ -952,68 +567,26 @@ def _persist(
     warnings: list[str],
     message: str | None = None,
 ) -> OrderBatchResult:
-    """Write the batch, its orders, their states and trades, publish holdings after fills, and
-    return the result.
-
-    Order rows were reserved before placement. Record states and trades alongside
-    post-fill holdings capture, then store the final status and receipt.
-    """
-    from alpaca_connectors.markets_api import all_together
-
-    account_uid = str(registration["account_uid"])
-    account_identifier = str(registration["unique_identifier"])
-    status = batch_status(records)
-    terminal = bool(records) and all(record.terminal for record in records)
-    previous_metadata = dict(getattr(batch, "metadata_json", None) or {}) if batch else None
-    entries = execution_rows(
-        records,
-        account_identifier=account_identifier,
+    return _shared_order_batches._persist(
+        deps,
+        registration,
         batch_id=batch_id,
-        cash_asset_identifier=DEFAULT_CASH_ASSET_IDENTIFIER,
-    )
-
-    def write_ledger() -> Any:
-        if any(entry["trades"] for entry in entries):
-            deps.ledger.ensure_cash_asset()
-        deps.ledger.write_execution(entries)
-        return batch
-
-    fills = new_fills(previous, records)
-    batch, published = all_together(
-        write_ledger,
-        (lambda: _publish_after_fills(deps, account_uid)) if fills else (lambda: None),
-    )
-    holdings_set_uid = (previous_metadata or {}).get("holdings_set_uid")
-    holdings_time = _stored_time((previous_metadata or {}).get("holdings_time"))
-    if published is not None:
-        capture, fill_warnings = published
-        warnings = [*warnings, *fill_warnings]
-        if capture is not None:
-            holdings_set_uid = str(getattr(capture, "holdings_set_uid", None) or "") or None
-            holdings_time = getattr(capture, "time_index", None) if holdings_set_uid else None
-    deps.ledger.update_batch(
-        batch.uid,
-        status=status,
-        execution_end=now if terminal else None,
-        metadata_json=_batch_metadata(
-            registration,
-            records,
-            warnings=warnings,
-            now=now,
-            holdings_set_uid=holdings_set_uid,
-            previous=previous_metadata,
-            holdings_time=holdings_time,
-        ),
-    )
-    return OrderBatchResult(
-        batch_id=batch_id,
-        account_uid=account_uid,
-        status=status,
-        orders=records,
+        batch=batch,
+        previous=previous,
+        records=records,
+        now=now,
+        warnings=warnings,
         message=message,
-        warnings=list(warnings),
-        holdings_set_uid=holdings_set_uid,
-        holdings_time=holdings_time,
+        ports=_shared_order_batches.PersistPorts(
+            write_entries=_write_entries,
+            update_batch=deps.ledger.update_batch,
+            cash_identifier=DEFAULT_CASH_ASSET_IDENTIFIER,
+            batch_status=batch_status,
+            execution_rows=execution_rows,
+            new_fills=new_fills,
+            batch_metadata=_batch_metadata,
+            publish_after_fills=_publish_after_fills,
+        ),
     )
 
 
@@ -1028,22 +601,14 @@ def preflight_order_batch(
     *,
     deps: ExecutionDependencies | None = None,
 ) -> OrderBatchPreflight:
-    """Run every pre-trade check without placing an order or writing a row."""
-    registration, deps, existing, registered = _start(
-        account_uid, submission.batch_id, deps, list(_readable_identifiers(submission))
-    )
-    blockers: list[PreTradeCheck] = []
-    if existing is not None and not _same_uid(existing.target_account_uid, account_uid):
-        blockers.append(
-            PreTradeCheck("batch_id_in_use", "The batch_id already belongs to another account.")
-        )
-    records, checks, warnings = _check_batch(deps, registration, submission, registered)
-    return OrderBatchPreflight(
-        batch_id=submission.batch_id,
-        account_uid=str(registration["account_uid"]),
-        orders=records,
-        blockers=[*blockers, *checks],
-        warnings=warnings,
+    return _shared_order_batches.preflight_order_batch(
+        account_uid,
+        submission,
+        deps=deps,
+        PreTradeCheck=PreTradeCheck,
+        check_batch=_check_batch,
+        readable_identifiers=_readable_identifiers,
+        start=_start,
     )
 
 
@@ -1071,48 +636,17 @@ def submit_order_batch(
     registration, deps, batch, registered = _start(
         account_uid, submission.batch_id, deps, list(_readable_identifiers(submission))
     )
-    if batch is not None and not _same_uid(batch.target_account_uid, account_uid):
-        raise PreTradeCheckError(
-            [PreTradeCheck("batch_id_in_use", "The batch_id already belongs to another account.")]
-        )
-    records, checks, warnings = _check_batch(
-        deps, registration, submission, registered, venue_rules=False
+    plan = _shared_order_batches.plan_submission(
+        account_uid=account_uid,
+        batch=batch,
+        check=lambda: _check_batch(deps, registration, submission, registered, venue_rules=False),
+        records_from_batch=_records_from_batch,
+        now=deps.now,
+        translate=order_record_from_alpaca,
+        lookup=lambda record: _find_alpaca_order(deps.client, record.client_order_id),
     )
-    if checks:
-        raise PreTradeCheckError(checks)
-    now = deps.now()
-    previous = _records_from_batch(batch) if batch is not None else []
-    # Each order's Markets uid: the one its batch already holds for it on a retry, else a new one.
-    known = {record.client_order_id: record.order_uid for record in previous}
-    records = [
-        replace(
-            record,
-            order_uid=known.get(record.client_order_id)
-            or order_identity(account_uid, record.client_order_id),
-        )
-        for record in records
-    ]
-    if batch is not None:
-        verify_batch(previous, records)
-    placed: dict[str, OrderRecord] = {}
-    pending: list[OrderRecord] = []
-    held = each_together(
-        lambda record: _find_alpaca_order(deps.client, record.client_order_id), records
-    )
-    previous_by_id = {item.client_order_id: item for item in previous}
-    for record, existing_order in zip(records, held, strict=True):
-        known_order = reconcile(
-            record,
-            previous_by_id.get(record.client_order_id),
-            existing_order,
-            translate=order_record_from_alpaca,
-        )
-        if known_order is None:
-            pending.append(record)
-        else:
-            placed[record.client_order_id] = known_order
-    # Reserve both a unique batch and immutable account-scoped order rows before placement.
-    # An interrupted submission must be reconciled using these same identifiers.
+    records, warnings, now = plan.records, plan.warnings, plan.now
+    # Reserve both a unique batch and immutable account-scoped rows before placement.
     identifier = str(registration["unique_identifier"])
     if batch is None:
         metadata = _batch_metadata(
@@ -1130,29 +664,23 @@ def submit_order_batch(
             metadata=metadata,
             orders=order_rows(records, account_identifier=identifier),
         )
-    if pending or getattr(batch, "status", None) == "submitting":
-        reserved = deps.ledger.reserved_orders(identifier, [r.client_order_id for r in records])
-        verify_reservation(records, submission.batch_id, reserved)
-    sells = [record for record in pending if record.side == "sell"]
-    buys = [record for record in pending if record.side == "buy"]
-    for record in each_together(lambda record: _place_order(deps, record, now), sells):
-        placed[record.client_order_id] = record
-    if sells and buys:
-        for record in _wait_for_terminal(deps, [placed[r.client_order_id] for r in sells]):
-            placed[record.client_order_id] = record
-    for record in each_together(lambda record: _place_order(deps, record, now), buys):
-        placed[record.client_order_id] = record
-    final = _refresh(deps, [placed[record.client_order_id] for record in records])
-    refused = [record for record in final if record.terminal and not record.broker_order_id]
-    message = None
-    if refused:
-        message = f"{len(refused)} of {len(final)} orders were refused by Alpaca at submission."
+    placed = plan.ordered_results(
+        batch_id=submission.batch_id,
+        submitting=getattr(batch, "status", None) == "submitting",
+        reservations=partial(deps.ledger.reserved_orders, identifier),
+        place_group=lambda group: each_together(
+            lambda record: _place_order(deps, record, now), group
+        ),
+        wait_for_sells=partial(_wait_for_terminal, deps),
+    )
+    final = _refresh(deps, placed)
+    message = _shared_order_batches.submission_message(final, VENUE)
     return _persist(
         deps,
         registration,
         batch_id=submission.batch_id,
         batch=batch,
-        previous=previous,
+        previous=plan.previous,
         records=final,
         now=now,
         warnings=warnings,
@@ -1166,20 +694,14 @@ def sync_order_batch(
     *,
     deps: ExecutionDependencies | None = None,
 ) -> OrderBatchResult:
-    """Re-read the batch's orders from Alpaca, record fills and publish holdings after new ones."""
-    registration, deps, batch, _ = _start(account_uid, batch_id, deps)
-    batch = _require_batch(batch, account_uid, batch_id)
-    previous = _records_from_batch(batch)
-    records = _refresh(deps, previous)
-    return _persist(
-        deps,
-        registration,
-        batch_id=batch_id,
-        batch=batch,
-        previous=previous,
-        records=records,
-        now=deps.now(),
-        warnings=[],
+    return _shared_order_batches.sync_order_batch(
+        account_uid,
+        batch_id,
+        deps=deps,
+        refresh=_refresh,
+        persist=_persist,
+        records_from_batch=_records_from_batch,
+        start=_start,
     )
 
 
@@ -1215,11 +737,9 @@ def cancel_order_batch(
             )
         return None
 
-    open_orders = [r for r in current if not r.terminal and r.broker_order_id]
-    refusals = each_together(cancel, open_orders)
-    warnings = [refusal for refusal in refusals if refusal is not None]
-    requested = len(refusals) - len(warnings)
-    records = _refresh(deps, current) if requested else current
+    records, warnings, message = _shared_order_batches.cancellation_outcome(
+        current, cancel_group=partial(each_together, cancel), refresh=partial(_refresh, deps)
+    )
     return _persist(
         deps,
         registration,
@@ -1229,7 +749,7 @@ def cancel_order_batch(
         records=records,
         now=deps.now(),
         warnings=warnings,
-        message=f"Cancellation requested for {requested} orders." if requested else None,
+        message=message,
     )
 
 
@@ -1241,43 +761,16 @@ def list_account_orders(
     offset: int = 0,
     ledger: ExecutionLedger | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
-    """The orders recorded for the account, newest batch first, as last synced; no Alpaca call.
-
-    The registration and the batches are read together (issue #46); an unknown account is
-    refused first, as when the registration was read alone.
-    """
-    from alpaca_connectors.markets_api import all_together
-
-    ledger = ledger or _markets_ledger()
-    _, found = all_together(
-        lambda: load_account_registration(account_uid),
-        (lambda: [ledger.get_batch(batch_id)])
-        if batch_id is not None
-        else (lambda: ledger.list_batches(account_uid)),
+    return _shared_order_batches.list_account_orders(
+        account_uid,
+        batch_id=batch_id,
+        limit=limit,
+        offset=offset,
+        ledger=ledger,
+        markets_ledger=_markets_ledger,
+        provider_load_account_registration=load_account_registration,
+        records_from_batch=_records_from_batch,
     )
-    if batch_id is not None:
-        batches = [
-            batch
-            for batch in found
-            if batch is not None and _same_uid(batch.target_account_uid, account_uid)
-        ]
-    else:
-        batches = sorted(
-            found,
-            key=lambda row: (str(row.target_time), str(row.unique_identifier)),
-            reverse=True,
-        )
-    items: list[dict[str, Any]] = []
-    for batch in batches:
-        for record in _records_from_batch(batch):
-            items.append(
-                {
-                    **record.to_payload(),
-                    "batch_id": str(batch.unique_identifier),
-                    "batch_status": batch.status,
-                }
-            )
-    return items[offset : offset + limit], len(items)
 
 
 __all__ = [

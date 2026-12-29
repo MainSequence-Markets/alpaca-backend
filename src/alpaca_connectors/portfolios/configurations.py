@@ -13,8 +13,30 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 from collections.abc import Sequence
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar
 
+from ms_markets_connectors.services import (
+    portfolio_configurations as _shared_portfolio_configurations,
+)
+from ms_markets_connectors.services.configuration_queries import ConfigurationQuery
+from ms_markets_connectors.services.portfolio_configurations import (
+    _UNSET,
+    REBALANCE_CADENCES,
+    REBALANCE_EVENTS,
+    REBALANCE_STRATEGIES,
+    RebalanceCadence,
+    RebalanceEvent,
+    RebalanceStrategy,
+    _uuid_list,
+    normalize_rebalance_cadence,
+    normalize_rebalance_event,
+    normalize_rebalance_strategy,
+    valuation_column_value,  # noqa: F401
+)
+from ms_markets_connectors.services.private_writes import (
+    STATEMENT_LIST_LIMIT as STATEMENT_LIST_LIMIT,
+)
+from ms_markets_connectors.services.private_writes import OwnTableWrites as PrivateWrites
 from msm.api.base import MarketsMetaTableRow, operation_result_rows
 from msm.base import markets_table_args, new_markets_uid
 from msm.models import AccountTable
@@ -43,15 +65,10 @@ from alpaca_connectors.portfolios.signal_definitions import SignalDefinitionTabl
 # calendar_event_signal rebalances at the configured calendar events; immediate_signal at each
 # signal observation. Both trade at the next observed price while the calendar's market is open
 # (ms-markets ADR 0058), so both read the calendar's sessions.
-RebalanceStrategy = Literal["calendar_event_signal", "immediate_signal"]
-RebalanceEvent = Literal["market_open", "market_close"]
-RebalanceCadence = Literal["every_session", "weekly"]
-REBALANCE_STRATEGIES: tuple[RebalanceStrategy, ...] = ("calendar_event_signal", "immediate_signal")
-REBALANCE_EVENTS: tuple[RebalanceEvent, ...] = ("market_open", "market_close")
-REBALANCE_CADENCES: tuple[RebalanceCadence, ...] = ("every_session", "weekly")
+
+
 DEFAULT_PORTFOLIO_CALENDAR_IDENTIFIER = "NYSE"
 UTC = dt.timezone.utc
-_UNSET = object()
 
 
 def utc_now() -> dt.datetime:
@@ -651,88 +668,6 @@ class EndedPortfolio(MarketsMetaTableRow):
     ended_at: dt.datetime
 
 
-def _name(value: str, *, label: str) -> str:
-    normalized = str(value or "").strip()
-    if not normalized:
-        raise ValueError(f"{label} must not be empty.")
-    if len(normalized) > 255:
-        raise ValueError(f"{label} must be at most 255 characters.")
-    return normalized
-
-
-def _description(value: str | None) -> str | None:
-    normalized = str(value or "").strip()
-    return normalized or None
-
-
-def _nonempty(value: str, *, label: str, maximum: int) -> str:
-    normalized = str(value or "").strip()
-    if not normalized:
-        raise ValueError(f"{label} must not be empty.")
-    if len(normalized) > maximum:
-        raise ValueError(f"{label} must be at most {maximum} characters.")
-    return normalized
-
-
-def valuation_column_value(value: str) -> str:
-    """The valuation column, refused when ms-markets could not trade at it.
-
-    A trade's price must be observed at its row's time, as a close or a mark is (ms-markets ADR
-    0058); ms-markets' own rule (``require_observed_price_column``) decides which columns, and its
-    ``ValueError`` is the refusal. A stored configuration that already holds such a column fails
-    at its run with the same message.
-    """
-    from msm_portfolios.rebalance_strategy.base import require_observed_price_column
-
-    normalized = _nonempty(value, label="valuation_column", maximum=64)
-    require_observed_price_column(normalized)
-    return normalized
-
-
-def _phase_one_value(value: str, *, label: str, expected: str, maximum: int) -> str:
-    normalized = _nonempty(value, label=label, maximum=maximum)
-    if normalized != expected:
-        raise ValueError(f"Phase 1 requires {label}={expected!r}.")
-    return normalized
-
-
-def normalize_rebalance_strategy(value: str) -> RebalanceStrategy:
-    normalized = str(value or "").strip().lower()
-    if normalized not in REBALANCE_STRATEGIES:
-        raise ValueError(
-            "The rebalance strategy must be calendar_event_signal or immediate_signal."
-        )
-    return normalized  # type: ignore[return-value]
-
-
-def normalize_rebalance_event(value: str) -> RebalanceEvent:
-    normalized = str(value or "").strip().lower()
-    if normalized not in REBALANCE_EVENTS:
-        raise ValueError("rebalance_event must be market_open or market_close.")
-    return normalized  # type: ignore[return-value]
-
-
-def normalize_rebalance_cadence(value: str) -> RebalanceCadence:
-    normalized = str(value or "").strip().lower()
-    if normalized not in REBALANCE_CADENCES:
-        raise ValueError("rebalance_cadence must be every_session or weekly.")
-    return normalized  # type: ignore[return-value]
-
-
-def _rebalance_weekday(value: int) -> int:
-    normalized = int(value)
-    if normalized < 0 or normalized > 6:
-        raise ValueError("rebalance_weekday must be between 0 (Monday) and 6 (Sunday).")
-    return normalized
-
-
-def _positive_seconds(value: int, *, label: str) -> int:
-    normalized = int(value)
-    if normalized <= 0:
-        raise ValueError(f"{label} must be positive.")
-    return normalized
-
-
 def _start_runtime() -> None:
     from alpaca_connectors.runtime import application_runtime_models, start_markets_engine
 
@@ -753,93 +688,44 @@ def create_rebalance_configuration(
     uid: uuid.UUID | str | None = None,
     portfolio_configuration_uid: uuid.UUID | str | None = None,
 ) -> PortfolioRebalanceConfiguration:
-    """Store a rebalance rule; ``portfolio_configuration_uid`` names the portfolio it is created
-    with, inline, and goes with (issue #42). A rule created on its own is shared and has none."""
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.crud import create_model
-
-    _start_runtime()
-    now = utc_now()
-    runtime = resolve_runtime(
-        models=[PortfolioRebalanceConfigurationTable],
-        row_model_name="PortfolioRebalanceConfiguration",
+    return _shared_portfolio_configurations.create_rebalance_configuration(
+        name=name,
+        strategy=strategy,
+        description=description,
+        calendar_identifier=calendar_identifier,
+        session_label=session_label,
+        rebalance_event=rebalance_event,
+        event_offset_seconds=event_offset_seconds,
+        rebalance_cadence=rebalance_cadence,
+        rebalance_weekday=rebalance_weekday,
+        uid=uid,
+        portfolio_configuration_uid=portfolio_configuration_uid,
+        PortfolioRebalanceConfigurationType=PortfolioRebalanceConfiguration,
+        PortfolioRebalanceConfigurationTableType=PortfolioRebalanceConfigurationTable,
+        start_runtime=_start_runtime,
+        provider_utc_now=utc_now,
     )
-    result = create_model(
-        runtime.context,
-        model=PortfolioRebalanceConfigurationTable,
-        values={
-            "uid": uuid.UUID(str(uid)) if uid is not None else new_markets_uid(),
-            "name": _name(name, label="Rebalance configuration name"),
-            "description": _description(description),
-            "strategy": normalize_rebalance_strategy(strategy),
-            "calendar_identifier": _nonempty(
-                calendar_identifier,
-                label="calendar_identifier",
-                maximum=255,
-            ),
-            "session_label": _nonempty(
-                session_label,
-                label="session_label",
-                maximum=64,
-            ),
-            "rebalance_event": normalize_rebalance_event(rebalance_event),
-            "event_offset_seconds": int(event_offset_seconds),
-            "rebalance_cadence": normalize_rebalance_cadence(rebalance_cadence),
-            "rebalance_weekday": _rebalance_weekday(rebalance_weekday),
-            "portfolio_configuration_uid": (
-                uuid.UUID(str(portfolio_configuration_uid))
-                if portfolio_configuration_uid is not None
-                else None
-            ),
-            "created_at": now,
-            "updated_at": now,
-        },
-    )
-    rows = operation_result_rows(result)
-    if not rows:
-        raise RuntimeError("Rebalance configuration create returned no row.")
-    return PortfolioRebalanceConfiguration.model_validate(rows[0])
 
 
 def get_rebalance_configuration(
     configuration_uid: uuid.UUID | str,
 ) -> PortfolioRebalanceConfiguration | None:
-    _start_runtime()
-    return PortfolioRebalanceConfiguration.get_by_uid(configuration_uid)
+    return _shared_portfolio_configurations.get_rebalance_configuration(
+        configuration_uid,
+        PortfolioRebalanceConfigurationType=PortfolioRebalanceConfiguration,
+        start_runtime=_start_runtime,
+    )
 
 
 def rebalance_configurations_by_uids(
     configuration_uids: Sequence[uuid.UUID | str],
 ) -> dict[str, PortfolioRebalanceConfiguration]:
-    """Load a rebalance configuration UID set with one governed backend query."""
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import select
-
-    normalized_uids = list(
-        dict.fromkeys(uuid.UUID(str(configuration_uid)) for configuration_uid in configuration_uids)
+    return _shared_portfolio_configurations.rebalance_configurations_by_uids(
+        configuration_uids,
+        PortfolioRebalanceConfigurationType=PortfolioRebalanceConfiguration,
+        PortfolioRebalanceConfigurationTableType=PortfolioRebalanceConfigurationTable,
+        start_runtime=_start_runtime,
     )
-    if not normalized_uids:
-        return {}
-    _start_runtime()
-    runtime = resolve_runtime(
-        models=[PortfolioRebalanceConfigurationTable],
-        row_model_name="PortfolioRebalanceConfiguration",
-    )
-    operation = compile_markets_statement(
-        select(PortfolioRebalanceConfigurationTable).where(
-            PortfolioRebalanceConfigurationTable.uid.in_(normalized_uids)
-        ),
-        context=runtime.context,
-        operation="select",
-    )
-    rows = [
-        PortfolioRebalanceConfiguration.model_validate(row)
-        for row in operation_result_rows(
-            execute_markets_operation(operation, context=runtime.context)
-        )
-    ]
-    return {str(row.uid): row for row in rows}
 
 
 def list_rebalance_configurations(
@@ -850,58 +736,16 @@ def list_rebalance_configurations(
     ordering: str = "name",
     uids: Sequence[uuid.UUID | str] | None = None,
 ) -> tuple[list[PortfolioRebalanceConfiguration], int]:
-    """A page of rebalance configurations; ``uids`` keeps only those (issue #46)."""
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import func, or_, select
-
-    _start_runtime()
-    runtime = resolve_runtime(
-        models=[PortfolioRebalanceConfigurationTable],
-        row_model_name="PortfolioRebalanceConfiguration",
+    return _shared_portfolio_configurations.list_rebalance_configurations(
+        limit=limit,
+        offset=offset,
+        search=search,
+        ordering=ordering,
+        uids=uids,
+        PortfolioRebalanceConfigurationType=PortfolioRebalanceConfiguration,
+        PortfolioRebalanceConfigurationTableType=PortfolioRebalanceConfigurationTable,
+        start_runtime=_start_runtime,
     )
-    statement = select(PortfolioRebalanceConfigurationTable)
-    if uids is not None:
-        statement = statement.where(
-            PortfolioRebalanceConfigurationTable.uid.in_([uuid.UUID(str(uid)) for uid in uids])
-        )
-    if search:
-        pattern = f"%{search.strip()}%"
-        statement = statement.where(
-            or_(
-                PortfolioRebalanceConfigurationTable.name.ilike(pattern),
-                PortfolioRebalanceConfigurationTable.description.ilike(pattern),
-            )
-        )
-    count_statement = select(func.count().label("count")).select_from(
-        statement.order_by(None).subquery()
-    )
-    descending = ordering.startswith("-")
-    key = ordering.removeprefix("-")
-    columns = {
-        "name": PortfolioRebalanceConfigurationTable.name,
-        "updated_at": PortfolioRebalanceConfigurationTable.updated_at,
-    }
-    if key not in columns:
-        raise ValueError(f"Unsupported rebalance configuration ordering {ordering!r}.")
-    order = columns[key].desc() if descending else columns[key].asc()
-    statement = statement.order_by(order, PortfolioRebalanceConfigurationTable.uid.asc())
-    page = compile_markets_statement(
-        statement.limit(limit).offset(offset),
-        context=runtime.context,
-        operation="select",
-    )
-    count = compile_markets_statement(
-        count_statement,
-        context=runtime.context,
-        operation="select",
-    )
-    rows = [
-        PortfolioRebalanceConfiguration.model_validate(row)
-        for row in operation_result_rows(execute_markets_operation(page, context=runtime.context))
-    ]
-    count_rows = operation_result_rows(execute_markets_operation(count, context=runtime.context))
-    return rows, int(count_rows[0].get("count", 0)) if count_rows else 0
 
 
 def update_rebalance_configuration(
@@ -917,61 +761,39 @@ def update_rebalance_configuration(
     rebalance_cadence: str | None = None,
     rebalance_weekday: int | None = None,
 ) -> PortfolioRebalanceConfiguration:
-    current = get_rebalance_configuration(configuration_uid)
-    if current is None:
-        raise LookupError(f"Rebalance configuration {configuration_uid!s} does not exist.")
-    values: dict[str, Any] = {"updated_at": utc_now()}
-    if name is not None:
-        values["name"] = _name(name, label="Rebalance configuration name")
-    if description is not _UNSET:
-        values["description"] = _description(description if isinstance(description, str) else None)
-    if strategy is not None:
-        values["strategy"] = normalize_rebalance_strategy(strategy)
-    if calendar_identifier is not None:
-        values["calendar_identifier"] = _nonempty(
-            calendar_identifier,
-            label="calendar_identifier",
-            maximum=255,
-        )
-    if session_label is not None:
-        values["session_label"] = _nonempty(
-            session_label,
-            label="session_label",
-            maximum=64,
-        )
-    if rebalance_event is not None:
-        values["rebalance_event"] = normalize_rebalance_event(rebalance_event)
-    if event_offset_seconds is not None:
-        values["event_offset_seconds"] = int(event_offset_seconds)
-    if rebalance_cadence is not None:
-        values["rebalance_cadence"] = normalize_rebalance_cadence(rebalance_cadence)
-    if rebalance_weekday is not None:
-        values["rebalance_weekday"] = _rebalance_weekday(rebalance_weekday)
-    return PortfolioRebalanceConfiguration.update(configuration_uid, values)
+    return _shared_portfolio_configurations.update_rebalance_configuration(
+        configuration_uid,
+        name=name,
+        description=description,
+        strategy=strategy,
+        calendar_identifier=calendar_identifier,
+        session_label=session_label,
+        rebalance_event=rebalance_event,
+        event_offset_seconds=event_offset_seconds,
+        rebalance_cadence=rebalance_cadence,
+        rebalance_weekday=rebalance_weekday,
+        PortfolioRebalanceConfigurationType=PortfolioRebalanceConfiguration,
+        provider_utc_now=utc_now,
+        provider_get_rebalance_configuration=get_rebalance_configuration,
+    )
 
 
 def delete_rebalance_configuration(configuration_uid: uuid.UUID | str) -> dict[str, Any]:
-    if get_rebalance_configuration(configuration_uid) is None:
-        raise LookupError(f"Rebalance configuration {configuration_uid!s} does not exist.")
-    return PortfolioRebalanceConfiguration.delete(configuration_uid)
+    return _shared_portfolio_configurations.delete_rebalance_configuration(
+        configuration_uid,
+        PortfolioRebalanceConfigurationType=PortfolioRebalanceConfiguration,
+        provider_get_rebalance_configuration=get_rebalance_configuration,
+    )
 
 
 def validate_portfolio_references(
     *,
     rebalance_configuration_uid: uuid.UUID,
 ) -> PortfolioRebalanceConfiguration:
-    """Resolve the rebalance configuration a portfolio names.
-
-    Rebalance configurations stay independent rules that any portfolio may name (ADR 0028,
-    decision 6); the portfolio's bars configuration is its own and names it instead.
-    """
-    rebalance = get_rebalance_configuration(rebalance_configuration_uid)
-    if rebalance is None:
-        raise LookupError(
-            f"Rebalance configuration {rebalance_configuration_uid!s} does not exist."
-        )
-    normalize_rebalance_strategy(rebalance.strategy)
-    return rebalance
+    return _shared_portfolio_configurations.validate_portfolio_references(
+        rebalance_configuration_uid=rebalance_configuration_uid,
+        provider_get_rebalance_configuration=get_rebalance_configuration,
+    )
 
 
 def portfolio_configuration_values(
@@ -992,54 +814,25 @@ def portfolio_configuration_values(
     scheduled: bool = True,
     uid: uuid.UUID | str | None = None,
 ) -> dict[str, Any]:
-    """The validated row of one portfolio configuration, without storing it or reading anything.
-
-    ``create_portfolio_configuration_row`` stores it; the provided-weights create validates it
-    before it writes anything and stores it last, in one transaction with its own bars
-    configuration (issue #46). Its ``portfolio_uid`` is ``None``.
-    """
-    if not owner_gateway_uid or not owner_user_uid:
-        raise ValueError("A portfolio requires its owner.")
-    rebalance_uid = uuid.UUID(str(rebalance_configuration_uid))
-    if commission_fee < 0:
-        raise ValueError("commission_fee must be greater than or equal to zero.")
-    now = utc_now()
-    return {
-        "uid": uuid.UUID(str(uid)) if uid is not None else new_markets_uid(),
-        "name": _name(name, label="Portfolio configuration name"),
-        "description": _description(description),
-        "owner_gateway_uid": owner_gateway_uid,
-        "owner_user_uid": owner_user_uid,
-        "account_uid": uuid.UUID(str(account_uid)),
-        "signal_definition_uid": (
-            uuid.UUID(str(signal_definition_uid)) if signal_definition_uid is not None else None
-        ),
-        "bars_configuration_uid": None,
-        "rebalance_configuration_uid": rebalance_uid,
-        "portfolio_uid": None,
-        "scheduled": bool(scheduled),
-        "upsample_frequency_id": _phase_one_value(
-            upsample_frequency_id,
-            label="upsample_frequency_id",
-            expected="1d",
-            maximum=16,
-        ),
-        "intraday_bar_interpolation_rule": _phase_one_value(
-            intraday_bar_interpolation_rule,
-            label="intraday_bar_interpolation_rule",
-            expected="ffill",
-            maximum=16,
-        ),
-        "valuation_column": valuation_column_value(valuation_column),
-        "valuation_maximum_staleness_seconds": _positive_seconds(
-            valuation_maximum_staleness_seconds,
-            label="valuation_maximum_staleness_seconds",
-        ),
-        "fail_on_missing_prices": bool(fail_on_missing_prices),
-        "commission_fee": float(commission_fee),
-        "created_at": now,
-        "updated_at": now,
-    }
+    return _shared_portfolio_configurations.portfolio_configuration_values(
+        name=name,
+        account_uid=account_uid,
+        signal_definition_uid=signal_definition_uid,
+        rebalance_configuration_uid=rebalance_configuration_uid,
+        owner_gateway_uid=owner_gateway_uid,
+        owner_user_uid=owner_user_uid,
+        description=description,
+        upsample_frequency_id=upsample_frequency_id,
+        intraday_bar_interpolation_rule=intraday_bar_interpolation_rule,
+        valuation_column=valuation_column,
+        valuation_maximum_staleness_seconds=valuation_maximum_staleness_seconds,
+        fail_on_missing_prices=fail_on_missing_prices,
+        commission_fee=commission_fee,
+        scheduled=scheduled,
+        uid=uid,
+        provider_utc_now=utc_now,
+        legacy_feed_column=True,
+    )
 
 
 def create_portfolio_configuration_row(
@@ -1061,16 +854,7 @@ def create_portfolio_configuration_row(
     uid: uuid.UUID | str | None = None,
     rebalance: PortfolioRebalanceConfiguration | None = None,
 ) -> AlpacaPortfolioConfiguration:
-    """Store one portfolio configuration of an account, and its owner; it touches no platform Job.
-
-    The account's owner owns its portfolios (ADR 0028, decision 3): the caller has checked that
-    the owner given here owns ``account_uid``. ``rebalance`` is the named rule when the caller
-    already holds it (it resolved it, or just created it), so it is not read again (issue #46).
-    """
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.crud import create_model
-
-    values = portfolio_configuration_values(
+    return _shared_portfolio_configurations.create_portfolio_configuration_row(
         name=name,
         account_uid=account_uid,
         signal_definition_uid=signal_definition_uid,
@@ -1086,25 +870,13 @@ def create_portfolio_configuration_row(
         commission_fee=commission_fee,
         scheduled=scheduled,
         uid=uid,
+        rebalance=rebalance,
+        PortfolioConfigurationType=AlpacaPortfolioConfiguration,
+        PortfolioConfigurationTableType=AlpacaPortfolioConfigurationTable,
+        start_runtime=_start_runtime,
+        provider_portfolio_configuration_values=portfolio_configuration_values,
+        provider_validate_portfolio_references=validate_portfolio_references,
     )
-    _start_runtime()
-    if rebalance is None:
-        validate_portfolio_references(
-            rebalance_configuration_uid=values["rebalance_configuration_uid"]
-        )
-    runtime = resolve_runtime(
-        models=[AlpacaPortfolioConfigurationTable],
-        row_model_name="AlpacaPortfolioConfiguration",
-    )
-    result = create_model(
-        runtime.context,
-        model=AlpacaPortfolioConfigurationTable,
-        values=values,
-    )
-    rows = operation_result_rows(result)
-    if not rows:
-        raise RuntimeError("Portfolio configuration create returned no row.")
-    return AlpacaPortfolioConfiguration.model_validate(rows[0])
 
 
 def get_portfolio_configuration(
@@ -1112,6 +884,17 @@ def get_portfolio_configuration(
 ) -> AlpacaPortfolioConfiguration | None:
     _start_runtime()
     return AlpacaPortfolioConfiguration.get_by_uid(configuration_uid)
+
+
+def _portfolio_query() -> ConfigurationQuery:
+    from msm.bootstrap import resolve_runtime
+
+    _start_runtime()
+    table = AlpacaPortfolioConfigurationTable
+    runtime = resolve_runtime(models=[table], row_model_name="AlpacaPortfolioConfiguration")
+    return ConfigurationQuery(
+        table=table, model=AlpacaPortfolioConfiguration, context=runtime.context, scope=()
+    )
 
 
 def list_portfolio_configurations(
@@ -1127,76 +910,17 @@ def list_portfolio_configurations(
 ) -> tuple[list[AlpacaPortfolioConfiguration], int]:
     """A page of portfolio configurations; ``key`` keeps those whose signal definition has it,
     the key a provided-weights create was given (issue #43), and ``uids`` only those (#46)."""
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import func, or_, select
-
-    _start_runtime()
-    runtime = resolve_runtime(
-        models=[AlpacaPortfolioConfigurationTable],
-        row_model_name="AlpacaPortfolioConfiguration",
+    return _portfolio_query().portfolios(
+        definitions=SignalDefinitionTable,
+        limit=limit,
+        offset=offset,
+        search=search,
+        account_uids=account_uids,
+        signal_definition_uid=signal_definition_uid,
+        key=key,
+        ordering=ordering,
+        uids=uids,
     )
-    statement = select(AlpacaPortfolioConfigurationTable)
-    if account_uids is not None:
-        accounts = [uuid.UUID(str(uid)) for uid in account_uids]
-        if not accounts:
-            return [], 0
-        statement = statement.where(AlpacaPortfolioConfigurationTable.account_uid.in_(accounts))
-    if uids is not None:
-        statement = statement.where(
-            AlpacaPortfolioConfigurationTable.uid.in_([uuid.UUID(str(uid)) for uid in uids])
-        )
-    if signal_definition_uid is not None:
-        statement = statement.where(
-            AlpacaPortfolioConfigurationTable.signal_definition_uid
-            == uuid.UUID(str(signal_definition_uid))
-        )
-    if key is not None:
-        statement = statement.where(
-            AlpacaPortfolioConfigurationTable.signal_definition_uid.in_(
-                select(SignalDefinitionTable.uid).where(SignalDefinitionTable.key == key)
-            )
-        )
-    if search:
-        pattern = f"%{search.strip()}%"
-        statement = statement.where(
-            or_(
-                AlpacaPortfolioConfigurationTable.name.ilike(pattern),
-                AlpacaPortfolioConfigurationTable.description.ilike(pattern),
-            )
-        )
-    count_statement = select(func.count().label("count")).select_from(
-        statement.order_by(None).subquery()
-    )
-    descending = ordering.startswith("-")
-    key = ordering.removeprefix("-")
-    columns = {
-        "name": AlpacaPortfolioConfigurationTable.name,
-        "updated_at": AlpacaPortfolioConfigurationTable.updated_at,
-    }
-    if key not in columns:
-        raise ValueError(f"Unsupported portfolio configuration ordering {ordering!r}.")
-    order = columns[key].desc() if descending else columns[key].asc()
-    statement = statement.order_by(order, AlpacaPortfolioConfigurationTable.uid.asc())
-    page = compile_markets_statement(
-        statement.limit(limit).offset(offset),
-        context=runtime.context,
-        operation="select",
-    )
-    rows = [
-        AlpacaPortfolioConfiguration.model_validate(row)
-        for row in operation_result_rows(execute_markets_operation(page, context=runtime.context))
-    ]
-    if len(rows) < limit and (rows or offset == 0):
-        # A short page is the last one: it says how many there are, with no count read.
-        return rows, offset + len(rows)
-    count = compile_markets_statement(
-        count_statement,
-        context=runtime.context,
-        operation="select",
-    )
-    count_rows = operation_result_rows(execute_markets_operation(count, context=runtime.context))
-    return rows, int(count_rows[0].get("count", 0)) if count_rows else 0
 
 
 def update_portfolio_configuration_row(
@@ -1204,18 +928,13 @@ def update_portfolio_configuration_row(
     *,
     values: dict[str, Any],
 ) -> AlpacaPortfolioConfiguration:
-    """Write ``values`` to one row in one statement; its ``RETURNING`` row is the answer.
-
-    No read first (issue #46): an update that returns no row finds no configuration.
-    """
-    _start_runtime()
-    try:
-        return AlpacaPortfolioConfiguration.update(
-            configuration_uid,
-            {**values, "updated_at": utc_now()},
-        )
-    except LookupError as exc:
-        raise LookupError(f"Portfolio configuration {configuration_uid!s} does not exist.") from exc
+    return _shared_portfolio_configurations.update_portfolio_configuration_row(
+        configuration_uid,
+        values=values,
+        PortfolioConfigurationType=AlpacaPortfolioConfiguration,
+        start_runtime=_start_runtime,
+        provider_utc_now=utc_now,
+    )
 
 
 def update_portfolio_configuration(
@@ -1232,71 +951,22 @@ def update_portfolio_configuration(
     commission_fee: float | None = None,
     scheduled: bool | None = None,
 ) -> AlpacaPortfolioConfiguration:
-    """Update calculation fields, the scheduled flag, or both.
-
-    Changing only ``scheduled`` (pause or resume) skips the reference validation. The account and
-    the signal definition never change; the bars profile is changed on the portfolio's own bars
-    configuration.
-    """
-    current = get_portfolio_configuration(configuration_uid)
-    if current is None:
-        raise LookupError(f"Portfolio configuration {configuration_uid!s} does not exist.")
-    calculation_values = (
-        name,
-        rebalance_configuration_uid,
-        upsample_frequency_id,
-        intraday_bar_interpolation_rule,
-        valuation_column,
-        valuation_maximum_staleness_seconds,
-        fail_on_missing_prices,
-        commission_fee,
+    return _shared_portfolio_configurations.update_portfolio_configuration(
+        configuration_uid,
+        name=name,
+        description=description,
+        rebalance_configuration_uid=rebalance_configuration_uid,
+        upsample_frequency_id=upsample_frequency_id,
+        intraday_bar_interpolation_rule=intraday_bar_interpolation_rule,
+        valuation_column=valuation_column,
+        valuation_maximum_staleness_seconds=valuation_maximum_staleness_seconds,
+        fail_on_missing_prices=fail_on_missing_prices,
+        commission_fee=commission_fee,
+        scheduled=scheduled,
+        provider_get_portfolio_configuration=get_portfolio_configuration,
+        provider_update_portfolio_configuration_row=update_portfolio_configuration_row,
+        provider_validate_portfolio_references=validate_portfolio_references,
     )
-    if description is _UNSET and all(value is None for value in calculation_values):
-        if scheduled is None:
-            raise ValueError("At least one portfolio configuration field must be provided.")
-        return update_portfolio_configuration_row(
-            configuration_uid,
-            values={"scheduled": bool(scheduled)},
-        )
-    rebalance_uid = uuid.UUID(
-        str(rebalance_configuration_uid or current.rebalance_configuration_uid)
-    )
-    validate_portfolio_references(rebalance_configuration_uid=rebalance_uid)
-    values: dict[str, Any] = {"rebalance_configuration_uid": rebalance_uid}
-    if name is not None:
-        values["name"] = _name(name, label="Portfolio configuration name")
-    if description is not _UNSET:
-        values["description"] = _description(description if isinstance(description, str) else None)
-    if upsample_frequency_id is not None:
-        values["upsample_frequency_id"] = _phase_one_value(
-            upsample_frequency_id,
-            label="upsample_frequency_id",
-            expected="1d",
-            maximum=16,
-        )
-    if intraday_bar_interpolation_rule is not None:
-        values["intraday_bar_interpolation_rule"] = _phase_one_value(
-            intraday_bar_interpolation_rule,
-            label="intraday_bar_interpolation_rule",
-            expected="ffill",
-            maximum=16,
-        )
-    if valuation_column is not None:
-        values["valuation_column"] = valuation_column_value(valuation_column)
-    if valuation_maximum_staleness_seconds is not None:
-        values["valuation_maximum_staleness_seconds"] = _positive_seconds(
-            valuation_maximum_staleness_seconds,
-            label="valuation_maximum_staleness_seconds",
-        )
-    if fail_on_missing_prices is not None:
-        values["fail_on_missing_prices"] = bool(fail_on_missing_prices)
-    if commission_fee is not None:
-        if commission_fee < 0:
-            raise ValueError("commission_fee must be greater than or equal to zero.")
-        values["commission_fee"] = float(commission_fee)
-    if scheduled is not None:
-        values["scheduled"] = bool(scheduled)
-    return update_portfolio_configuration_row(configuration_uid, values=values)
 
 
 def scheduled_portfolio_configurations() -> list[AlpacaPortfolioConfiguration]:
@@ -1304,24 +974,7 @@ def scheduled_portfolio_configurations() -> list[AlpacaPortfolioConfiguration]:
 
     A portfolio not yet adopted runs as every other one does (ADR 0028, as amended).
     """
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import select
-
-    table = AlpacaPortfolioConfigurationTable
-    _start_runtime()
-    runtime = resolve_runtime(models=[table], row_model_name="AlpacaPortfolioConfiguration")
-    operation = compile_markets_statement(
-        select(table).where(table.scheduled.is_(True)).order_by(table.name.asc(), table.uid.asc()),
-        context=runtime.context,
-        operation="select",
-    )
-    return [
-        AlpacaPortfolioConfiguration.model_validate(row)
-        for row in operation_result_rows(
-            execute_markets_operation(operation, context=runtime.context)
-        )
-    ]
+    return _portfolio_query().scheduled_portfolios()
 
 
 def portfolio_configurations_by_uids(
@@ -1331,38 +984,16 @@ def portfolio_configurations_by_uids(
 
     A UID with no configuration is absent from the answer.
     """
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import select
-
-    uids = list(dict.fromkeys(_uuid_list(list(configuration_uids))))
-    if not uids:
-        return {}
-    table = AlpacaPortfolioConfigurationTable
-    _start_runtime()
-    runtime = resolve_runtime(models=[table], row_model_name="AlpacaPortfolioConfiguration")
-    operation = compile_markets_statement(
-        select(table).where(table.uid.in_(uids)),
-        context=runtime.context,
-        operation="select",
-    )
-    rows = [
-        AlpacaPortfolioConfiguration.model_validate(row)
-        for row in operation_result_rows(
-            execute_markets_operation(operation, context=runtime.context)
-        )
-    ]
-    return {str(row.uid): row for row in rows}
+    uids = _uuid_list(list(configuration_uids))
+    return _portfolio_query().by_uids(uids) if uids else {}
 
 
 def delete_portfolio_configuration_row(configuration_uid: uuid.UUID | str) -> dict[str, Any]:
-    if get_portfolio_configuration(configuration_uid) is None:
-        raise LookupError(f"Portfolio configuration {configuration_uid!s} does not exist.")
-    return AlpacaPortfolioConfiguration.delete(configuration_uid)
-
-
-def _uuid_list(values: Sequence[Any]) -> list[uuid.UUID]:
-    return list(dict.fromkeys(uuid.UUID(str(value)) for value in values if value is not None))
+    return _shared_portfolio_configurations.delete_portfolio_configuration_row(
+        configuration_uid,
+        PortfolioConfigurationType=AlpacaPortfolioConfiguration,
+        provider_get_portfolio_configuration=get_portfolio_configuration,
+    )
 
 
 def _select_rows(table: type[ProjectBase], statement: Any) -> list[dict[str, Any]]:
@@ -1377,187 +1008,36 @@ def _select_rows(table: type[ProjectBase], statement: Any) -> list[dict[str, Any
 
 
 def delete_rows_in(table: type[ProjectBase], column: str, values: Sequence[Any]) -> None:
-    """Delete the rows whose ``column`` is one of ``values``: one statement per batch (#46)."""
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import delete
-
-    from alpaca_connectors.markets_api import write_in_batches
-
-    if not values:
-        return
-    _start_runtime()
-    runtime = resolve_runtime(models=[table], row_model_name=table.__markets_base_identifier__)
-
-    def write(batch: list[Any]) -> None:
-        operation = compile_markets_statement(
-            delete(table).where(getattr(table, column).in_(batch)),
-            context=runtime.context,
-            operation="delete",
-        )
-        execute_markets_operation(operation, context=runtime.context)
-
-    write_in_batches(write, values)
+    return _shared_portfolio_configurations.delete_rows_in(
+        table, column, values, start_runtime=_start_runtime
+    )
 
 
 # Statements one MetaTables transaction holds (MetaTables ADR 0026).
-STATEMENT_LIST_LIMIT = 32
-
-
-def _delete_in_statement(table: type[Any], column: str, values: list[Any], dialect: str) -> Any:
-    """``DELETE FROM table WHERE column IN (values)``, the same in every dialect."""
-    from sqlalchemy import delete
-
-    return delete(table).where(getattr(table, column).in_(values))
-
-
-def _insert_statement(table: type[Any], rows: list[dict[str, Any]], dialect: str) -> Any:
-    """``INSERT INTO table VALUES (rows)``, the same in every dialect."""
-    from sqlalchemy import insert
-
-    return insert(table).values(rows)
-
-
-class OwnTableWrites:
-    """Writes to this application's own tables, sent as one MetaTables transaction (#46).
-
-    The deletes and inserts added here run in the order they were added, as one statement list
-    (MetaTables ADR 0026): all of them, or none. A list longer than ``STATEMENT_LIST_LIMIT``
-    goes as several transactions, in order. Each write is one statement per
-    ``MARKETS_BATCH_SIZE`` keys or rows. ``entries`` names each one, ``(kind, table, column,
-    values)``, for tests and logs.
-    """
+class OwnTableWrites(PrivateWrites):
+    """Use this provider's authorized runtime for its private tables."""
 
     def __init__(self) -> None:
-        self.entries: list[tuple[str, str, str, list[Any]]] = []
-        self._builders: list[Any] = []
-        self._tables: list[type[Any]] = []
-
-    def __len__(self) -> int:
-        return len(self._builders)
-
-    def _remember(self, table: type[Any]) -> None:
-        if table not in self._tables:
-            self._tables.append(table)
-
-    def delete_in(self, table: type[Any], column: str, values: Sequence[Any]) -> OwnTableWrites:
-        """Delete the rows whose ``column`` is one of ``values``."""
-        from functools import partial
-
-        from alpaca_connectors.markets_api import batches
-
-        for batch in batches(values):
-            self.entries.append(("delete", table.__name__, column, batch))
-            self._builders.append(partial(_delete_in_statement, table, column, batch))
-            self._remember(table)
-        return self
-
-    def insert_missing(
-        self, table: type[Any], rows: Sequence[dict[str, Any]], *, conflict_columns: Sequence[str]
-    ) -> OwnTableWrites:
-        """Insert ``rows``, leaving a row whose ``conflict_columns`` are already stored as it is."""
-        from alpaca_connectors.markets_api import MARKETS_BATCH_SIZE
-
-        rows = list(rows)
-        for start in range(0, len(rows), MARKETS_BATCH_SIZE):
-            chunk = rows[start : start + MARKETS_BATCH_SIZE]
-            self.entries.append(("insert", table.__name__, ",".join(conflict_columns), chunk))
-
-            def build(dialect: str, chunk: list[dict[str, Any]] = chunk) -> Any:
-                from sqlalchemy.dialects.postgresql import insert as postgresql_insert
-                from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-
-                insert = postgresql_insert if dialect == "postgresql" else sqlite_insert
-                return (
-                    insert(table)
-                    .values(chunk)
-                    .on_conflict_do_nothing(
-                        index_elements=[table.__table__.c[name] for name in conflict_columns]
-                    )
-                )
-
-            self._builders.append(build)
-            self._remember(table)
-        return self
-
-    def insert(self, table: type[Any], rows: Sequence[dict[str, Any]]) -> OwnTableWrites:
-        """Insert ``rows``; a row already stored fails the whole transaction."""
-        from functools import partial
-
-        from alpaca_connectors.markets_api import MARKETS_BATCH_SIZE
-
-        rows = list(rows)
-        for start in range(0, len(rows), MARKETS_BATCH_SIZE):
-            chunk = rows[start : start + MARKETS_BATCH_SIZE]
-            self.entries.append(("insert", table.__name__, "", chunk))
-            self._builders.append(partial(_insert_statement, table, chunk))
-            self._remember(table)
-        return self
-
-    def extend(self, other: OwnTableWrites) -> OwnTableWrites:
-        """Add ``other``'s writes after these, in their order."""
-        self.entries.extend(other.entries)
-        self._builders.extend(other._builders)
-        for table in other._tables:
-            self._remember(table)
-        return self
-
-    def run(self) -> None:
-        """Send the writes, in order, as one transaction per ``STATEMENT_LIST_LIMIT``."""
-        from msm.bootstrap import resolve_runtime
-        from msm.repositories.base import (
-            compile_markets_statements,
-            execute_markets_write,
-            resolve_markets_sql_target,
-        )
-
-        if not self._builders:
-            return
-        _start_runtime()
-        runtime = resolve_runtime(
-            models=list(self._tables), row_model_name="alpaca_connectors.own_table_writes"
-        )
-        data_source_uid, dialect = resolve_markets_sql_target(runtime.context)
-        statements = [build(dialect) for build in self._builders]
-        for start in range(0, len(statements), STATEMENT_LIST_LIMIT):
-            execute_markets_write(
-                compile_markets_statements(
-                    statements[start : start + STATEMENT_LIST_LIMIT],
-                    context=runtime.context,
-                    operation="delete",
-                    data_source_uid=data_source_uid,
-                    dialect=dialect,
-                ),
-                context=runtime.context,
-            )
+        super().__init__(start_runtime=_start_runtime, name="alpaca_connectors.own_table_writes")
 
 
 def delete_portfolio_configuration_rows(configuration_uids: Sequence[uuid.UUID | str]) -> None:
-    """Delete several portfolio configurations in one statement; their own bars go with them."""
-    delete_rows_in(AlpacaPortfolioConfigurationTable, "uid", _uuid_list(configuration_uids))
+    return _shared_portfolio_configurations.delete_portfolio_configuration_rows(
+        configuration_uids,
+        PortfolioConfigurationTableType=AlpacaPortfolioConfigurationTable,
+        provider_delete_rows_in=delete_rows_in,
+    )
 
 
 def inline_rebalance_configurations(
     portfolio_configuration_uids: Sequence[uuid.UUID | str],
 ) -> dict[str, PortfolioRebalanceConfiguration]:
-    """The rules created inline with these portfolios (issue #42), by portfolio, in one read."""
-    from sqlalchemy import select
-
-    from alpaca_connectors.markets_api import read_in_batches
-
-    table = PortfolioRebalanceConfigurationTable
-    rows = read_in_batches(
-        lambda batch: _select_rows(
-            table, select(table).where(table.portfolio_configuration_uid.in_(batch))
-        ),
-        _uuid_list(portfolio_configuration_uids),
+    return _shared_portfolio_configurations.inline_rebalance_configurations(
+        portfolio_configuration_uids,
+        PortfolioRebalanceConfigurationType=PortfolioRebalanceConfiguration,
+        PortfolioRebalanceConfigurationTableType=PortfolioRebalanceConfigurationTable,
+        select_rows=_select_rows,
     )
-    return {
-        str(uuid.UUID(str(row["portfolio_configuration_uid"]))): (
-            PortfolioRebalanceConfiguration.model_validate(row)
-        )
-        for row in rows
-    }
 
 
 def rebalance_configuration_uids_named(
@@ -1565,49 +1045,32 @@ def rebalance_configuration_uids_named(
     *,
     excluding: Sequence[uuid.UUID | str] = (),
 ) -> set[str]:
-    """Which of these rules a portfolio configuration names, in one read.
-
-    ``excluding`` leaves those portfolio configurations out: the ones a write about to be sent
-    deletes.
-    """
-    from sqlalchemy import select
-
-    from alpaca_connectors.markets_api import read_in_batches
-
-    table = AlpacaPortfolioConfigurationTable
-    left_out = _uuid_list(excluding)
-
-    def read(batch: list[Any]) -> list[dict[str, Any]]:
-        statement = select(table.rebalance_configuration_uid).where(
-            table.rebalance_configuration_uid.in_(batch)
-        )
-        if left_out:
-            statement = statement.where(table.uid.notin_(left_out))
-        return _select_rows(table, statement.distinct())
-
-    rows = read_in_batches(read, _uuid_list(rebalance_configuration_uids))
-    return {str(uuid.UUID(str(row["rebalance_configuration_uid"]))) for row in rows}
+    return _shared_portfolio_configurations.rebalance_configuration_uids_named(
+        rebalance_configuration_uids,
+        excluding=excluding,
+        PortfolioConfigurationTableType=AlpacaPortfolioConfigurationTable,
+        select_rows=_select_rows,
+    )
 
 
 def delete_rebalance_configuration_rows(configuration_uids: Sequence[uuid.UUID | str]) -> None:
-    """Delete several rebalance configurations in one statement."""
-    delete_rows_in(PortfolioRebalanceConfigurationTable, "uid", _uuid_list(configuration_uids))
+    return _shared_portfolio_configurations.delete_rebalance_configuration_rows(
+        configuration_uids,
+        PortfolioRebalanceConfigurationTableType=PortfolioRebalanceConfigurationTable,
+        provider_delete_rows_in=delete_rows_in,
+    )
 
 
 def portfolio_configurations_of_account(
     account_uid: uuid.UUID | str,
 ) -> list[AlpacaPortfolioConfiguration]:
-    """Every portfolio configuration of the account, in pages (ADR 0028, decision 8)."""
     from alpaca_connectors.markets_api import MARKETS_BATCH_SIZE
 
-    rows: list[AlpacaPortfolioConfiguration] = []
-    while True:
-        page, total = list_portfolio_configurations(
-            limit=MARKETS_BATCH_SIZE, offset=len(rows), account_uids=[account_uid]
-        )
-        rows.extend(page)
-        if not page or len(rows) >= total:
-            return rows
+    return _shared_portfolio_configurations.portfolio_configurations_of_account(
+        account_uid,
+        markets_batch_size=MARKETS_BATCH_SIZE,
+        provider_list_portfolio_configurations=list_portfolio_configurations,
+    )
 
 
 def portfolio_configurations_naming_bars(
@@ -1666,37 +1129,12 @@ def portfolio_counts_by_definition(
     *,
     excluding: Sequence[uuid.UUID | str] = (),
 ) -> dict[str, int]:
-    """How many portfolios follow each signal definition, in one grouped read.
-
-    ``excluding`` leaves those portfolio configurations out: the ones a write about to be sent
-    deletes, so the count can be read before it.
-    """
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import func, select
-
-    uids = sorted({uuid.UUID(str(uid)) for uid in signal_definition_uids if uid is not None})
-    if not uids:
-        return {}
-    table = AlpacaPortfolioConfigurationTable
-    _start_runtime()
-    runtime = resolve_runtime(models=[table], row_model_name="AlpacaPortfolioConfiguration")
-    statement = select(table.signal_definition_uid, func.count().label("count")).where(
-        table.signal_definition_uid.in_(uids)
+    return _shared_portfolio_configurations.portfolio_counts_by_definition(
+        signal_definition_uids,
+        excluding=excluding,
+        PortfolioConfigurationTableType=AlpacaPortfolioConfigurationTable,
+        start_runtime=_start_runtime,
     )
-    if excluding:
-        statement = statement.where(table.uid.notin_(_uuid_list(excluding)))
-    operation = compile_markets_statement(
-        statement.group_by(table.signal_definition_uid),
-        context=runtime.context,
-        operation="select",
-    )
-    return {
-        str(uuid.UUID(str(row["signal_definition_uid"]))): int(row["count"])
-        for row in operation_result_rows(
-            execute_markets_operation(operation, context=runtime.context)
-        )
-    }
 
 
 def record_ended_portfolio(
@@ -1706,118 +1144,50 @@ def record_ended_portfolio(
     portfolio_configuration_uid: uuid.UUID | str,
     signal_uid: str,
 ) -> EndedPortfolio:
-    """Record a retired ``Portfolio`` and its signal under the account it belonged to.
-
-    The record has no key to the account, so it never blocks ms-markets' account delete, which
-    reads it to delete them (ADR 0028, decision 8). Recording the same portfolio again returns
-    the record already stored.
-    """
-    return record_ended_portfolios(
-        [
-            {
-                "account_uid": account_uid,
-                "portfolio_uid": portfolio_uid,
-                "portfolio_configuration_uid": portfolio_configuration_uid,
-                "signal_uid": signal_uid,
-            }
-        ]
-    )[0]
+    return _shared_portfolio_configurations.record_ended_portfolio(
+        account_uid=account_uid,
+        portfolio_uid=portfolio_uid,
+        portfolio_configuration_uid=portfolio_configuration_uid,
+        signal_uid=signal_uid,
+        provider_record_ended_portfolios=record_ended_portfolios,
+    )
 
 
 def ended_portfolio_rows(records: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The ``EndedPortfolioTable`` rows of these records, each with a new uid, ended now.
-
-    Each record names ``account_uid``, ``portfolio_uid``, ``portfolio_configuration_uid`` and
-    ``signal_uid``. ``OwnTableWrites.insert_missing`` inserts them in a caller's transaction,
-    keyed by ``portfolio_uid``.
-    """
-    now = utc_now()
-    return [
-        {
-            "uid": new_markets_uid(),
-            "account_uid": uuid.UUID(str(record["account_uid"])),
-            "portfolio_uid": uuid.UUID(str(record["portfolio_uid"])),
-            "portfolio_configuration_uid": uuid.UUID(str(record["portfolio_configuration_uid"])),
-            "signal_uid": str(record["signal_uid"]),
-            "ended_at": now,
-        }
-        for record in records
-    ]
+    return _shared_portfolio_configurations.ended_portfolio_rows(records, provider_utc_now=utc_now)
 
 
 def record_ended_portfolios(records: Sequence[dict[str, Any]]) -> list[EndedPortfolio]:
-    """Record several retired ``Portfolio`` rows and their signals: one read, one insert (#46).
-
-    Each record names ``account_uid``, ``portfolio_uid``, ``portfolio_configuration_uid`` and
-    ``signal_uid``. A portfolio recorded already keeps the record stored; the answer is each
-    portfolio's record, in the order given.
-    """
-    from msm.bootstrap import resolve_runtime
-    from msm.repositories.crud import bulk_upsert_model
-    from sqlalchemy import select
-
-    from alpaca_connectors.markets_api import read_in_batches
-
-    if not records:
-        return []
-    table = EndedPortfolioTable
-    portfolio_uids = _uuid_list([record["portfolio_uid"] for record in records])
-    stored = {
-        str(row.portfolio_uid): row
-        for row in (
-            EndedPortfolio.model_validate(row)
-            for row in read_in_batches(
-                lambda batch: _select_rows(
-                    table, select(table).where(table.portfolio_uid.in_(batch))
-                ),
-                portfolio_uids,
-            )
-        )
-    }
-    missing = {
-        str(row["portfolio_uid"]): row
-        for row in ended_portfolio_rows(records)
-        if str(row["portfolio_uid"]) not in stored
-    }
-    if missing:
-        runtime = resolve_runtime(models=[table], row_model_name=table.__markets_base_identifier__)
-        result = bulk_upsert_model(
-            runtime.context,
-            model=table,
-            values=list(missing.values()),
-            conflict_columns=("portfolio_uid",),
-        )
-        for row in operation_result_rows(result):
-            created = EndedPortfolio.model_validate(row)
-            stored[str(created.portfolio_uid)] = created
-    return [stored[str(uuid.UUID(str(record["portfolio_uid"])))] for record in records]
+    return _shared_portfolio_configurations.record_ended_portfolios(
+        records,
+        EndedPortfolioType=EndedPortfolio,
+        EndedPortfolioTableType=EndedPortfolioTable,
+        select_rows=_select_rows,
+        provider_ended_portfolio_rows=ended_portfolio_rows,
+    )
 
 
 def ended_portfolios_of_account(account_uid: uuid.UUID | str) -> list[EndedPortfolio]:
-    """The account's ended portfolios whose retired ``Portfolio`` or signal still exist."""
     from alpaca_connectors.markets_api import MARKETS_BATCH_SIZE
 
-    _start_runtime()
-    rows: list[EndedPortfolio] = []
-    while True:
-        page = EndedPortfolio.filter(
-            account_uid=uuid.UUID(str(account_uid)),
-            limit=MARKETS_BATCH_SIZE,
-            offset=len(rows),
-        )
-        rows.extend(page)
-        if len(page) < MARKETS_BATCH_SIZE:
-            return rows
+    return _shared_portfolio_configurations.ended_portfolios_of_account(
+        account_uid,
+        markets_batch_size=MARKETS_BATCH_SIZE,
+        EndedPortfolioType=EndedPortfolio,
+        start_runtime=_start_runtime,
+    )
 
 
 def forget_ended_portfolio(record: EndedPortfolio) -> None:
-    """Delete the record once its ``Portfolio`` is deleted."""
-    forget_ended_portfolios([record])
+    return _shared_portfolio_configurations.forget_ended_portfolio(
+        record, provider_forget_ended_portfolios=forget_ended_portfolios
+    )
 
 
 def forget_ended_portfolios(records: Sequence[EndedPortfolio]) -> None:
-    """Delete several records, once their ``Portfolio`` rows are deleted, in one statement."""
-    delete_rows_in(EndedPortfolioTable, "uid", _uuid_list([record.uid for record in records]))
+    return _shared_portfolio_configurations.forget_ended_portfolios(
+        records, EndedPortfolioTableType=EndedPortfolioTable, provider_delete_rows_in=delete_rows_in
+    )
 
 
 def ended_signal_uids(
@@ -1825,27 +1195,12 @@ def ended_signal_uids(
     *,
     excluding_portfolio_uids: Sequence[uuid.UUID | str] = (),
 ) -> set[str]:
-    """Which of these signals a recorded, retired ``Portfolio`` still follows, in one read.
-
-    ``excluding_portfolio_uids`` leaves those records out: the ones a write about to be sent
-    forgets, so the answer can be read before it.
-    """
-    from sqlalchemy import select
-
-    from alpaca_connectors.markets_api import read_in_batches
-
-    table = EndedPortfolioTable
-    values = list(dict.fromkeys(str(uid) for uid in signal_uids))
-    left_out = _uuid_list(excluding_portfolio_uids)
-
-    def read(batch: list[str]) -> list[dict[str, Any]]:
-        statement = select(table.signal_uid).where(table.signal_uid.in_(batch))
-        if left_out:
-            statement = statement.where(table.portfolio_uid.notin_(left_out))
-        return _select_rows(table, statement.distinct())
-
-    rows = read_in_batches(read, values)
-    return {str(row["signal_uid"]) for row in rows}
+    return _shared_portfolio_configurations.ended_signal_uids(
+        signal_uids,
+        excluding_portfolio_uids=excluding_portfolio_uids,
+        EndedPortfolioTableType=EndedPortfolioTable,
+        select_rows=_select_rows,
+    )
 
 
 def project_portfolio_configuration_models() -> list[type[ProjectBase]]:

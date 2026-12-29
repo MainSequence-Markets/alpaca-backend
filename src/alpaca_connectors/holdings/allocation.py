@@ -11,11 +11,19 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-import re
-import uuid
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Mapping, Sequence
 from typing import Any
+
+from ms_markets_connectors.services import allocation as _shared_allocation
+from ms_markets_connectors.services.allocation import (
+    MARKETS_REFUSALS,
+    RETRYABLE_REFUSALS,
+    UNREAD,
+    FundAllocationResult,
+    PriceReader,
+    SizedAccountTarget,
+    _number,
+)
 
 from alpaca_connectors.holdings.sizing import (
     AssetTerms,
@@ -27,157 +35,40 @@ from alpaca_connectors.holdings.sizing import (
 
 logger = logging.getLogger(__name__)
 
-PriceReader = Callable[[Sequence[str]], Mapping[str, float]]
 
 # The Markets refusals of the target read, the plan and the allocation, in the connector's own
 # words. Markets' detail can name stored rows, so it is kept only as the cause.
-MARKETS_REFUSALS: dict[str, str] = {
-    "not_found": (
-        "Markets has no target or no holdings snapshot at the sync's time for this account."
-    ),
-    "target_after_snapshot": (
-        "The account target was written after this holdings snapshot; sync again."
-    ),
-    "invalid_sized_targets": "Markets refused the sized targets of this sync.",
-    "plan_changed": "The target or the holdings changed while the sync ran; sync again.",
-    "allocation_exists": "This holdings snapshot already has a different allocation.",
-    "policy_version_mismatch": "The allocation policy changed while the sync ran; sync again.",
-    "portfolio_retired": "The account target names a retired portfolio.",
-}
-RETRYABLE_REFUSALS = frozenset({"target_after_snapshot", "plan_changed", "policy_version_mismatch"})
-_REFUSAL_CODE = re.compile(r"""['"]code['"]\s*:\s*['"]([a-z_]+)['"]""")
-
-
-@dataclass(frozen=True, slots=True)
-class SizedAccountTarget:
-    """The account's target in force and its exposures in units, for one snapshot time."""
-
-    position_set_uid: str
-    valuation_time: dt.datetime
-    sized_targets: list[dict[str, Any]]
-
-
-@dataclass(frozen=True, slots=True)
-class FundAllocationResult:
-    """What a sync's allocation left in Markets, as Markets answered it."""
-
-    position_set_uid: str | None = None
-    allocation_applied: bool = False
-    lines: list[dict[str, Any]] = field(default_factory=list)
-
-
-def _get(row: Any, name: str) -> Any:
-    return row.get(name) if isinstance(row, Mapping) else getattr(row, name, None)
-
-
-def _number(value: Any) -> float | None:
-    if value in (None, ""):
-        return None
-    return float(value)
 
 
 def markets_refusal(exc: Exception) -> Exception:
-    """The public error of a Markets refusal, or ``exc`` itself when it is not one."""
-    if isinstance(exc, FundAllocationError):
-        return exc
-    match = _REFUSAL_CODE.search(str(exc))
-    code = match.group(1) if match else None
-    if code not in MARKETS_REFUSALS:
-        if not isinstance(exc, LookupError):
-            return exc
-        code = "not_found"
-    error = FundAllocationError(code, MARKETS_REFUSALS[code])
-    error.__cause__ = exc
-    return error
+    return _shared_allocation.markets_refusal(exc, FundAllocationError=FundAllocationError)
 
 
 def account_exposures(positions: Sequence[Any]) -> list[Exposure]:
-    """The rows of an account target that have to be sized.
-
-    A portfolio row states a share of NAV (``weight_notional_exposure``); an account target states
-    no amount since ms-markets 5.3.0 (its ADR 0061). An asset row stated as a share is sized too;
-    one stated as ``single_asset_quantity`` is already in units and is left out.
-    """
-    exposures: list[Exposure] = []
-    for row in positions:
-        target_type = str(_get(row, "target_type"))
-        weight = _number(_get(row, "weight_notional_exposure"))
-        if weight is None:
-            if target_type == "asset" and _get(row, "single_asset_quantity") not in (None, ""):
-                continue
-            raise FundAllocationError(
-                "invalid_account_target",
-                "A row of the account target states no share of NAV.",
-            )
-        reference = _get(row, "portfolio" if target_type == "portfolio" else "asset")
-        identifier = str(_get(reference, "unique_identifier") or "").strip()
-        if not identifier:
-            raise FundAllocationError(
-                "invalid_account_target",
-                "A row of the account target names a portfolio or an asset Markets cannot read.",
-            )
-        exposures.append(
-            Exposure(
-                target_type="portfolio" if target_type == "portfolio" else "asset",
-                target_uid=str(_get(row, "target_uid")),
-                identifier=identifier,
-                weight=weight,
-            )
-        )
-    return exposures
+    return _shared_allocation.account_exposures(
+        positions, Exposure=Exposure, FundAllocationError=FundAllocationError
+    )
 
 
 def read_portfolio_weights(
     portfolio_identifiers: Sequence[str], *, at: dt.datetime
 ) -> dict[str, dict[str, float]]:
-    """Each portfolio's latest published weights at or before ``at``, by asset identifier.
-
-    Markets' published series (ADR 0031), read with the ms-markets recipe ``weights_as_of`` for
-    all the portfolios at once. A portfolio with no weights by then is absent from the answer.
-    """
     from alpaca_connectors.markets_api import portfolio_weights_as_of
 
-    identifiers = list(dict.fromkeys(identifier for identifier in portfolio_identifiers))
-    if not identifiers:
-        return {}
-    return portfolio_weights_as_of(identifiers, at=at)
+    return _shared_allocation.read_portfolio_weights(
+        portfolio_identifiers, at=at, portfolio_weights_as_of=portfolio_weights_as_of
+    )
 
 
 def read_alpaca_details(asset_uids: Sequence[str]) -> dict[str, tuple[str, bool]]:
-    """Alpaca symbol and ``fractionable`` flag per asset uid, read in batches.
-
-    Only the two columns the sizing needs are selected, so a detail row is never validated as a
-    whole for them.
-    """
-    from msm.api.base import operation_result_rows
-    from msm.repositories.base import compile_markets_statement, execute_markets_operation
-    from sqlalchemy import select
-
     from alpaca_connectors.assets.alpaca_asset_details import AlpacaAssetDetailsTable
-    from alpaca_connectors.markets_api import read_in_batches
     from alpaca_connectors.runtime import start_markets_engine
 
-    uids = [str(uid) for uid in asset_uids]
-    if not uids:
-        return {}
-    runtime = start_markets_engine()
-    rows = AlpacaAssetDetailsTable.__table__.c
-
-    def read(batch: list[str]) -> list[dict[str, Any]]:
-        statement = select(
-            rows.asset_uid.label("asset_uid"),
-            rows.symbol.label("symbol"),
-            rows.fractionable.label("fractionable"),
-        ).where(rows.asset_uid.in_([uuid.UUID(uid) for uid in batch]))
-        operation = compile_markets_statement(
-            statement, context=runtime.context, operation="select"
-        )
-        return operation_result_rows(execute_markets_operation(operation, context=runtime.context))
-
-    return {
-        str(uuid.UUID(str(row["asset_uid"]))): (str(row["symbol"]), bool(row["fractionable"]))
-        for row in read_in_batches(read, uids)
-    }
+    return _shared_allocation.read_details(
+        asset_uids,
+        AssetDetailsTable=AlpacaAssetDetailsTable,
+        start_markets_engine=start_markets_engine,
+    )
 
 
 def read_asset_terms(
@@ -203,7 +94,6 @@ def read_asset_terms(
     }
 
 
-UNREAD: Any = object()
 """``size_account_target``'s ``target`` when the caller has not read it."""
 
 
@@ -215,97 +105,37 @@ def size_account_target(
     price_reader: PriceReader,
     target: Any = UNREAD,
 ) -> SizedAccountTarget | None:
-    """Read the account's target in force and size every exposure of it into units.
-
-    Returns None when the account has no target, so there is nothing to allocate. The latest
-    target is the one in force at a snapshot just captured; Markets refuses one written after it.
-    ``target`` is that target (None for none) when the caller read it already, alongside the
-    capture; it is read here only when left ``UNREAD``. When every portfolio of the target
-    without weights only waits for its first rebalance, it raises ``PortfolioRebalancePending``
-    with them (issue #48); another portfolio without weights fails ``portfolio_weights_missing``.
-    """
     from alpaca_connectors.markets_api import account_target_positions
+    from alpaca_connectors.portfolios.rebalance_schedule import pending_first_rebalance
 
-    if target is UNREAD:
-        try:
-            target = account_target_positions(account_uid)
-        except Exception as exc:
-            raise markets_refusal(exc) from exc
-    position_set_uid = _get(target, "position_set_uid") if target is not None else None
-    positions = list(_get(target, "positions") or []) if target is not None else []
-    if not position_set_uid or not positions:
-        return None
-    exposures = account_exposures(positions)
-    portfolio_identifiers = [e.identifier for e in exposures if e.target_type == "portfolio"]
-    weights = read_portfolio_weights(portfolio_identifiers, at=valuation_time)
-    missing = {
-        exposure.identifier: exposure
-        for exposure in exposures
-        if exposure.target_type == "portfolio" and not weights.get(exposure.identifier)
-    }
-    if missing:
-        from alpaca_connectors.markets_api import each_together
-        from alpaca_connectors.portfolios.rebalance_schedule import pending_first_rebalance
-
-        # Issue #48: portfolios that only wait for their first rebalance defer the allocation;
-        # any other portfolio without weights fails it below (``portfolio_weights_missing``).
-        pending = each_together(
-            lambda exposure: pending_first_rebalance(
-                exposure.identifier, portfolio_uid=exposure.target_uid
-            ),
-            missing.values(),
-        )
-        if all(item is not None for item in pending):
-            raise PortfolioRebalancePending(pending)
-    asset_identifiers = sorted(
-        {e.identifier for e in exposures if e.target_type == "asset"}
-        | {identifier for legs in weights.values() for identifier in legs}
-    )
-    assets = (
-        read_asset_terms(asset_identifiers, price_reader=price_reader) if asset_identifiers else {}
-    )
-    return SizedAccountTarget(
-        position_set_uid=str(position_set_uid),
+    return _shared_allocation.size_account_target(
+        account_uid,
         valuation_time=valuation_time,
-        sized_targets=size_targets(exposures, equity=equity, weights=weights, assets=assets),
+        equity=equity,
+        price_reader=price_reader,
+        target=target,
+        ports=_shared_allocation.SizeAccountTargetPorts(
+            account_target_positions=account_target_positions,
+            pending_first_rebalance=pending_first_rebalance,
+            PortfolioRebalancePending=PortfolioRebalancePending,
+            provider_read_asset_terms=read_asset_terms,
+            size_targets=size_targets,
+            provider_account_exposures=account_exposures,
+            provider_markets_refusal=markets_refusal,
+            provider_read_portfolio_weights=read_portfolio_weights,
+            convert_units=None,
+        ),
     )
-
-
-def _line(line: Any) -> dict[str, Any]:
-    return {
-        "owner": _get(line, "owner"),
-        "target_portfolio_uid": _get(line, "target_portfolio_uid"),
-        "asset_uid": _get(line, "asset_uid"),
-        "asset_identifier": _get(line, "asset_identifier"),
-        "target": _get(line, "target"),
-        "assigned": _get(line, "assigned"),
-        "delta": _get(line, "delta"),
-    }
 
 
 def allocate_sized_target(account_uid: Any, sized: SizedAccountTarget) -> FundAllocationResult:
-    """Allocate the snapshot against the sized target in one Markets call.
-
-    Markets plans the allocation from these inputs and writes it in one transaction, so no
-    separate plan is read first. A shortfall is not refused: the allocation is written and its
-    deltas recorded. The same sync again writes nothing (``already_applied``). A target that
-    names a retired portfolio is refused (``portfolio_retired``) and nothing is written.
-    """
     from alpaca_connectors.markets_api import allocate_account_virtual_funds
 
-    try:
-        allocation = allocate_account_virtual_funds(
-            account_uid,
-            position_set_uid=sized.position_set_uid,
-            valuation_time=sized.valuation_time,
-            sized_targets=sized.sized_targets,
-        )
-    except Exception as exc:
-        raise markets_refusal(exc) from exc
-    return FundAllocationResult(
-        position_set_uid=sized.position_set_uid,
-        allocation_applied=bool(_get(allocation, "applied")),
-        lines=[_line(line) for line in _get(allocation, "lines") or []],
+    return _shared_allocation.allocate_sized_target(
+        account_uid,
+        sized,
+        allocate_account_virtual_funds=allocate_account_virtual_funds,
+        provider_markets_refusal=markets_refusal,
     )
 
 
@@ -341,20 +171,16 @@ def size_and_allocate(
     price_reader: PriceReader | None = None,
     target: Any = UNREAD,
 ) -> FundAllocationResult:
-    """Both steps for one published snapshot; an account with no target allocates nothing.
-
-    ``target`` is the account's target when the caller read it already (``size_account_target``).
-    """
-    sized = size_account_target(
+    return _shared_allocation.size_and_allocate(
         account_uid,
         valuation_time=valuation_time,
         equity=equity,
-        price_reader=price_reader or registered_account_price_reader(account_uid),
+        price_reader=price_reader,
         target=target,
+        provider_registered_account_price_reader=registered_account_price_reader,
+        provider_allocate_sized_target=allocate_sized_target,
+        provider_size_account_target=size_account_target,
     )
-    if sized is None:
-        return FundAllocationResult()
-    return allocate_sized_target(account_uid, sized)
 
 
 __all__ = [

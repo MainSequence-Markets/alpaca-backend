@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -15,8 +14,13 @@ from alpaca.data.enums import Adjustment, DataFeed
 from alpaca.data.historical.stock import StockHistoricalDataClient
 from alpaca.data.requests import StockBarsRequest
 from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
+from ms_markets_connectors.services import ingestion
+from ms_markets_connectors.services.ingestion import (
+    group_bindings_by_last_update as group_bindings_by_last_update,
+)
 
 from alpaca_connectors.assets.alpaca_us_equities import fetch_alpaca_us_equities
+from alpaca_connectors.provider_identity import VENUE
 
 UTC = dt.timezone.utc
 NEW_YORK = ZoneInfo("America/New_York")
@@ -87,29 +91,9 @@ def _build_symbol_alias_candidates(symbol: str) -> list[str]:
 
 
 def normalize_frequency_id(frequency_id: str) -> str:
-    normalized_frequency = frequency_id.strip().lower()
-    aliases = {
-        "1min": "1m",
-        "1mins": "1m",
-        "5min": "5m",
-        "5mins": "5m",
-        "15min": "15m",
-        "15mins": "15m",
-        "30min": "30m",
-        "30mins": "30m",
-        "60m": "1h",
-        "1hr": "1h",
-        "1hour": "1h",
-        "1day": "1d",
-        "1days": "1d",
-    }
-    normalized_frequency = aliases.get(normalized_frequency, normalized_frequency)
-    if normalized_frequency not in SUPPORTED_ALPACA_BAR_FREQUENCIES:
-        raise ValueError(
-            f"Unsupported Alpaca bar frequency {frequency_id!r}. Supported values: "
-            f"{', '.join(SUPPORTED_ALPACA_BAR_FREQUENCIES)}."
-        )
-    return normalized_frequency
+    return ingestion.normalize_frequency_id(
+        frequency_id, venue=VENUE, supported=SUPPORTED_ALPACA_BAR_FREQUENCIES
+    )
 
 
 def frequency_id_to_timeframe(frequency_id: str) -> TimeFrame:
@@ -159,25 +143,7 @@ def normalize_adjustment(adjustment: str) -> str:
 
 
 def current_period_start(now_utc: dt.datetime, frequency_id: str) -> dt.datetime:
-    normalized_frequency = normalize_frequency_id(frequency_id)
-    if now_utc.tzinfo is None:
-        now_utc = now_utc.replace(tzinfo=UTC)
-    else:
-        now_utc = now_utc.astimezone(UTC)
-
-    if normalized_frequency == "1d":
-        return now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
-    if normalized_frequency == "1h":
-        return now_utc.replace(minute=0, second=0, microsecond=0)
-
-    minutes = {
-        "1m": 1,
-        "5m": 5,
-        "15m": 15,
-        "30m": 30,
-    }[normalized_frequency]
-    floored_minute = (now_utc.minute // minutes) * minutes
-    return now_utc.replace(minute=floored_minute, second=0, microsecond=0)
+    return ingestion.current_period_start(now_utc, normalize_frequency_id(frequency_id))
 
 
 def build_alpaca_symbol_lookup(*, trading_client=None) -> dict[str, str]:
@@ -423,24 +389,6 @@ def normalize_stock_bars_frame(
     return normalized
 
 
-def group_bindings_by_last_update(
-    *,
-    bindings: Sequence[AlpacaBarAssetBinding],
-    last_update_by_asset_identifier: dict[str, dt.datetime],
-) -> dict[dt.datetime, list[AlpacaBarAssetBinding]]:
-    """Bucket bindings by their shared per-asset last-update timestamp.
-
-    Each bucket is fetched with a single Alpaca ``request_start``, preserving the legacy
-    batching. The ``last_update_by_asset_identifier`` map is now derived from
-    ``AssetIndexedUpdater.get_asset_update_range_map_great_or_equal()`` instead of the removed
-    ``UpdateStatistics.get_last_update_index_2d``.
-    """
-    grouped_bindings: dict[dt.datetime, list[AlpacaBarAssetBinding]] = defaultdict(list)
-    for binding in bindings:
-        grouped_bindings[last_update_by_asset_identifier[binding.unique_identifier]].append(binding)
-    return dict(sorted(grouped_bindings.items(), key=lambda item: item[0]))
-
-
 __all__ = [
     "AlpacaBarAssetBinding",
     "AssetTickerFigi",
@@ -448,7 +396,6 @@ __all__ = [
     "SUPPORTED_ALPACA_ADJUSTMENTS",
     "SUPPORTED_ALPACA_BAR_FREQUENCIES",
     "SUPPORTED_ALPACA_DATA_FEEDS",
-    "build_stock_historical_data_client",
     "current_period_start",
     "fetch_stock_bars_frame",
     "frequency_id_to_timedelta",

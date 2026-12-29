@@ -161,6 +161,7 @@ mainsequence==9.0.54
     #   alpaca-connectors
     #   mainsequence-metatable
     #   ms-markets
+    #   ms-markets-connectors
 mainsequence-command-center==0.1.0
     # via
     #   alpaca-connectors
@@ -222,7 +223,7 @@ ms-markets==6.6.3
     # via
     #   alpaca-connectors
     #   ms-markets-connectors
-ms-markets-connectors==0.1.1
+ms-markets-connectors==0.1.2
     # via alpaca-connectors
 ms-tau-sdk==3.0.11
     # via alpaca-connectors
