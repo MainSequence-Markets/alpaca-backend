@@ -13,6 +13,18 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict
 from typing import Any
 
+from ms_markets_connectors.contracts.resources import (
+    PortfolioJobRunAcceptedResponse,
+    PortfolioJobRunResponse,
+    PortfolioPublishedWeightsResponse,
+    PortfolioRebalanceConfigurationResponse,
+    PortfolioRebalanceConfigurationUpdateRequest,
+    PublishedWeightsResponse,
+    SignalObservationAssetResponse,
+    SignalObservationsResponse,
+)
+from ms_markets_connectors.fastapi.resources import collection_response
+
 from alpaca_connectors.account.ownership import AccountOwner
 from alpaca_connectors.operations import (
     configuration_job_state,
@@ -47,20 +59,11 @@ from ..schemas import (
     PortfolioConfigurationUpdateRequest,
     PortfolioCreateRequest,
     PortfolioCreateResponse,
-    PortfolioJobRunAcceptedResponse,
-    PortfolioJobRunResponse,
-    PortfolioPublishedWeightsResponse,
     PortfolioRebalanceConfigurationCreateRequest,
-    PortfolioRebalanceConfigurationResponse,
-    PortfolioRebalanceConfigurationUpdateRequest,
     PortfolioWeightsRequest,
     ProvidedWeightsPortfolioCreateRequest,
     ProvidedWeightsPortfolioCreateResponse,
-    PublishedWeightsResponse,
-    SignalObservationAssetResponse,
-    SignalObservationsResponse,
 )
-from .common import collection_response
 from .configuration_jobs import accepted_run, job_fields
 
 logger = logging.getLogger(__name__)

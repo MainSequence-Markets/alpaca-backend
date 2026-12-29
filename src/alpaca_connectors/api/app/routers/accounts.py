@@ -20,21 +20,27 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query
-from msm.api.http import BulkActionPreflightResponse
+from mainsequence_command_center import BulkActionPreflightResponse
+from ms_markets_connectors.contracts.account_sync import (
+    AccountSyncOperation as AccountSyncOperationResponse,
+)
+from ms_markets_connectors.contracts.resources import (
+    AccountResponse,
+    ResourceCollection,
+    ResourceDiscoveryResponse,
+)
+from ms_markets_connectors.fastapi.resources import (
+    collection_response,
+    resource_discovery,
+    validate_ordering,
+    validate_page_window,
+)
 
 from alpaca_connectors.account.ownership import AccountOwner
 
 from ..errors import api_http_error, bad_request, not_found
 from ..identity import acting_owner, acting_user_uid, caller_context_invalid
-from ..schemas import (
-    AccountRegistrationRequest,
-    AccountResponse,
-    AccountSyncOperationResponse,
-    AccountUpdateRequest,
-    BulkActionRequest,
-    ResourceCollection,
-    ResourceDiscoveryResponse,
-)
+from ..schemas import AccountRegistrationRequest, AccountUpdateRequest, BulkActionRequest
 from ..services.account_sync import sync_account
 from ..services.accounts import (
     accessible_account_registrations,
@@ -50,15 +56,8 @@ from ..services.accounts import (
     remove_keys,
     remove_keys_of_accounts,
     require_account_access,
-    require_accounts_access,
     require_accounts_owned_by,
     update_account,
-)
-from ..services.common import (
-    collection_response,
-    resource_discovery,
-    validate_ordering,
-    validate_page_window,
 )
 from ..services.holdings import capture_holdings, preflight_holdings
 
@@ -402,23 +401,14 @@ def account_refresh(account_uid: str) -> AccountResponse:
     ),
 )
 def account_sync(account_uid: str) -> AccountSyncOperationResponse:
-    owner = acting_owner()
-    require_account_access(account_uid, owner)
-    try:
-        registration = get_account_registration(account_uid)
-    except Exception as exc:
-        raise api_http_error(exc) from exc
-    if registration is None:
-        raise not_found("Account registration not found.")
-    try:
-        # The registration read for the 404 serves the sync (issue #46).
-        operation = sync_account(account_uid, owner=owner, registration=registration)
-    except Exception as exc:
-        raise api_http_error(exc) from exc
-    log_account_action(
-        "synced" if operation.status == "succeeded" else "sync failed",
-        owner=owner,
-        account_uid=account_uid,
-        error_code=operation.error.code if operation.error else None,
+    from ms_markets_connectors.fastapi.sync import sync_request
+
+    return sync_request(
+        account_uid,
+        owner=acting_owner(),
+        require_account_access=require_account_access,
+        get_account_registration=get_account_registration,
+        sync_account=sync_account,
+        api_http_error=api_http_error,
+        log_account_action=log_account_action,
     )
-    return operation

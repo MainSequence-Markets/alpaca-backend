@@ -14,8 +14,13 @@ from __future__ import annotations
 
 import datetime as dt
 import uuid
-from typing import Any, ClassVar, Literal
+from typing import ClassVar, Literal
 
+from ms_markets_connectors.services.keys import _aware
+from ms_markets_connectors.services.keys import (
+    describe_account_key_request as describe_account_key_request,
+)
+from ms_markets_connectors.services.keys import effective_status as effective_status
 from msm.api.base import MarketsMetaTableRow
 from msm.base import markets_table_args, new_markets_uid
 from pydantic import ConfigDict
@@ -167,38 +172,6 @@ class AccountKeyRequest(MarketsMetaTableRow):
     created_at: dt.datetime
     expires_at: dt.datetime
     completed_at: dt.datetime | None
-
-
-def _aware(value: dt.datetime) -> dt.datetime:
-    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-
-
-def effective_status(
-    request: AccountKeyRequest, *, now: dt.datetime | None = None
-) -> KeyRequestStatus:
-    """The request's status, with a pending request past its expiry reported as expired."""
-    if request.status == "pending" and _aware(request.expires_at) <= (now or utc_now()):
-        return "expired"
-    return request.status
-
-
-def describe_account_key_request(
-    request: AccountKeyRequest,
-    *,
-    now: dt.datetime | None = None,
-) -> dict[str, Any]:
-    """Public view of a request for the Agent and the site; it holds no credential reference."""
-    return {
-        "uid": str(request.uid),
-        "action": request.action,
-        "account_name": request.account_name,
-        "environment": request.environment,
-        "account_uid": request.account_uid,
-        "status": effective_status(request, now=now),
-        "created_at": _aware(request.created_at).isoformat(),
-        "expires_at": _aware(request.expires_at).isoformat(),
-        "completed_at": _aware(request.completed_at).isoformat() if request.completed_at else None,
-    }
 
 
 def _start_engine() -> None:

@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
+from ms_markets_connectors.contracts.resources import MarketDataDatasetResponse
+from ms_markets_connectors.fastapi.resources import collection_response
+
 from alpaca_connectors.market_data import (
     get_market_data_dataset,
     list_market_data_datasets,
     query_price_observations,
 )
-
-from ..schemas import MarketDataDatasetResponse
-from .common import collection_response
 
 
 def list_datasets(*, limit: int, offset: int, ordering: str):

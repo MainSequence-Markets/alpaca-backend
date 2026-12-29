@@ -16,7 +16,6 @@ tables, are left out.
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import os
 import uuid
@@ -204,7 +203,7 @@ def test_an_account_sync_is_recorded_and_succeeds(postgresql) -> None:
 
 
 def test_a_failed_account_sync_is_recorded(postgresql) -> None:
-    from msm.api.http import OperationError
+    from mainsequence_command_center import OperationError
 
     from alpaca_connectors.operations.account_sync import (
         AccountSyncOperationTable,

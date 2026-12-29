@@ -6,6 +6,12 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Body, Query, Response, status
+from ms_markets_connectors.contracts.resources import ResourceCollection, ResourceDiscoveryResponse
+from ms_markets_connectors.fastapi.resources import (
+    resource_discovery,
+    validate_ordering,
+    validate_page_window,
+)
 
 from ..errors import api_http_error, not_found
 from ..identity import acting_user_uid
@@ -15,8 +21,6 @@ from ..schemas import (
     AssetRegistrationOperationResponse,
     AssetRegistrationOperationStartRequest,
     AssetRegistrationRequest,
-    ResourceCollection,
-    ResourceDiscoveryResponse,
 )
 from ..services.accounts import require_named_account_access
 from ..services.assets import (
@@ -28,7 +32,6 @@ from ..services.assets import (
     run_asset_registration_operation,
     start_asset_registration_operation,
 )
-from ..services.common import resource_discovery, validate_ordering, validate_page_window
 
 router = APIRouter(prefix="/v1/assets", tags=["Assets"])
 

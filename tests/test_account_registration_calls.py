@@ -356,7 +356,7 @@ def test_a_sync_keeps_the_account_as_it_is(markets, own_tables) -> None:
 
 
 def test_the_response_is_built_from_what_was_written(markets, own_tables) -> None:
-    from alpaca_connectors.api.app.schemas import AccountResponse
+    from ms_markets_connectors.contracts.resources import AccountResponse
 
     _known_account(own_tables)
 

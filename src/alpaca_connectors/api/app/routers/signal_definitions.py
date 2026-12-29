@@ -10,11 +10,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Body, Query
-
-from ..errors import api_http_error
-from ..identity import acting_owner
-from ..schemas import (
-    PortfolioWeightsRequest,
+from ms_markets_connectors.contracts.resources import (
     PublishedWeightsResponse,
     ResourceCollection,
     ResourceDiscoveryResponse,
@@ -23,7 +19,11 @@ from ..schemas import (
     SignalDefinitionUpdateRequest,
     SignalObservationsResponse,
 )
-from ..services.common import resource_discovery, validate_page_window
+from ms_markets_connectors.fastapi.resources import resource_discovery, validate_page_window
+
+from ..errors import api_http_error
+from ..identity import acting_owner
+from ..schemas import PortfolioWeightsRequest
 from ..services.signal_definitions import (
     create_definition,
     definition_weights,

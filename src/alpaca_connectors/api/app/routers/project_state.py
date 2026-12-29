@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from fastapi import APIRouter
+from ms_markets_connectors.contracts.resources import CapabilityCatalogResponse, HealthResponse
 
 from ..capabilities import capability_features, capability_summaries
 from ..identity import acting_user_uid
-from ..schemas import CapabilityCatalogResponse, HealthResponse, ProjectConfigurationResponse
+from ..schemas import ProjectConfigurationResponse
 from ..services import get_project_configuration
 
 router = APIRouter(tags=["Project State"])

@@ -37,6 +37,7 @@ from .routers.orders import router as orders_router
 from .routers.portfolio_configurations import router as portfolio_configurations_router
 from .routers.project_state import router as project_state_router
 from .routers.signal_definitions import router as signal_definitions_router
+from .schemas import API_VERSION
 
 ROUTERS = (
     project_state_router,
@@ -162,7 +163,7 @@ def create_app() -> FastAPI:
     vouching_callers()
     app = FastAPI(
         title="Alpaca Connectors API",
-        version="0.1.28",
+        version=API_VERSION,
         description=(
             "Capability-oriented API for the existing Alpaca Connectors project behavior."
         ),

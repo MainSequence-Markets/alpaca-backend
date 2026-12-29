@@ -77,6 +77,8 @@ nav:
       - "0033 An Account's Portfolios Share One Price Chain": adrs/0033_an_accounts_portfolios_share_one_price_chain.md
       - "0034 Portfolio Runs Can Run Their Updaters In Node Jobs": adrs/0034_portfolio_runs_can_run_their_updaters_in_node_jobs.md
       - "0035 Progress Events On A Long Request": adrs/0035_connector_operation_progress.md
+      - "0036 Shared broker connector contracts and workflows": https://github.com/MainSequence-Markets/ms-markets-connectors/blob/main/docs/adrs/0036_ms_markets_connectors.md
   - Implementation Records:
       - SDK 8 And ms-markets Migration: implementation_tasks/0001_ms_markets_storage_first_migration.md
       - Alpaca Account Storage: implementation_tasks/0002_alpaca_account_module.md
+      - ms-markets-connectors implementation plan: https://github.com/MainSequence-Markets/ms-markets-connectors/blob/main/docs/implementation_tasks/0036_ms_markets_connectors.md

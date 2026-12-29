@@ -30,7 +30,7 @@ paths, such as `/v1/accounts/actions/remove-keys`. The resource adapter sends bo
 exact paths with the action's `method`; it does not resolve them against the collection path. The
 offline API tests require every advertised path and method to match a registered route.
 
-The provider-neutral HTTP contracts come from `msm.api.http` in `ms-markets>=1.0.14`:
+The generic HTTP contracts come from `mainsequence-command-center[fastapi]`. These include
 collection pagination, resource discovery, bulk-action execution and preflight, sanitized generic
 errors, and observable-operation wire models. Alpaca-specific resource declarations, option
 parsing, provider-error classification, and business services remain in this repository. Asset
@@ -552,10 +552,8 @@ inside the request and answers `200` with a terminal
   any API process, with `Cache-Control: no-store`; any other caller, and an unknown UID, get `404`.
 - No key value appears in an operation, its row, a log line or an error. The API logs each sync
   with the account UID, the owner pair and, on failure, the error code.
-- `AccountSyncRequest` and `AccountSyncResult` are defined here until ms-markets ships them in
-  `msm.api.http`
-  ([MainSequenceMarkets#44](https://github.com/MainSequence-Markets/MainSequenceMarkets/issues/44)),
-  with the same fields.
+- The allocation-aware sync operation lives in
+  `ms_markets_connectors.contracts.account_sync`. Older capture-only results remain readable.
 - `POST /v1/accounts/{account_uid}/holdings/actions/capture` and the bulk
   `POST /v1/accounts/actions/capture-holdings` stay, running the same capture, until HunchAPI has
   moved to the sync.

@@ -6,18 +6,22 @@ import datetime as dt
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Query
-from msm.api.http import BulkActionPreflightResponse
-
-from ..errors import api_http_error, not_found
-from ..identity import acting_owner
-from ..schemas import (
+from mainsequence_command_center import BulkActionPreflightResponse
+from ms_markets_connectors.contracts.resources import (
     HoldingsCaptureRequest,
     HoldingsCaptureResponse,
     ResourceCollection,
     ResourceDiscoveryResponse,
 )
+from ms_markets_connectors.fastapi.resources import (
+    resource_discovery,
+    validate_ordering,
+    validate_page_window,
+)
+
+from ..errors import api_http_error, not_found
+from ..identity import acting_owner
 from ..services.accounts import log_account_action, require_path_account_access
-from ..services.common import resource_discovery, validate_ordering, validate_page_window
 from ..services.holdings import (
     capture_holdings,
     get_holdings_snapshot,

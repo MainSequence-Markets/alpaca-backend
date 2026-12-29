@@ -36,17 +36,15 @@ def configure_register_parser(parser: argparse.ArgumentParser) -> None:
 
 
 def configure_list_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--limit", type=int, default=25)
-    parser.add_argument("--offset", type=int, default=0)
-    parser.add_argument("--search")
-    parser.add_argument("--active", action=argparse.BooleanOptionalAction, default=None)
-    parser.add_argument("--ordering", default="account_name")
-    parser.set_defaults(handler=run_account_list_command)
+    from ms_markets_connectors.cli.parsers import account_list_parser
+
+    account_list_parser(parser, run_account_list_command)
 
 
 def configure_get_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("account_uid")
-    parser.set_defaults(handler=run_account_get_command)
+    from ms_markets_connectors.cli.parsers import account_get_parser
+
+    account_get_parser(parser, run_account_get_command)
 
 
 def configure_update_parser(parser: argparse.ArgumentParser) -> None:
@@ -66,28 +64,21 @@ def configure_update_parser(parser: argparse.ArgumentParser) -> None:
 
 
 def configure_refresh_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("account_uid")
-    parser.set_defaults(handler=run_account_refresh_command)
+    from ms_markets_connectors.cli.parsers import account_refresh_parser
+
+    account_refresh_parser(parser, run_account_refresh_command)
 
 
 def configure_remove_keys_parser(parser: argparse.ArgumentParser) -> None:
-    parser.description = (
-        "Clear the account's stored keys; the owner, the account and all it owns stay. Dry run "
-        "without --execute."
-    )
-    parser.add_argument("account_uid")
-    parser.add_argument("--execute", action="store_true")
-    parser.set_defaults(handler=run_account_remove_keys_command)
+    from ms_markets_connectors.cli.parsers import account_remove_keys_parser
+
+    account_remove_keys_parser(parser, run_account_remove_keys_command)
 
 
 def configure_delete_parser(parser: argparse.ArgumentParser) -> None:
-    parser.description = (
-        "Delete the account and everything it owns: portfolios, bars feeds, signals and its "
-        "whole Markets history (ADR 0028). Without --execute, only the preflight."
-    )
-    parser.add_argument("account_uid")
-    parser.add_argument("--execute", action="store_true")
-    parser.set_defaults(handler=run_account_delete_command)
+    from ms_markets_connectors.cli.parsers import account_delete_parser
+
+    account_delete_parser(parser, run_account_delete_command)
 
 
 def configure_backfill_listing_fields_parser(parser: argparse.ArgumentParser) -> None:

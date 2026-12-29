@@ -11,9 +11,10 @@ import datetime as dt
 import uuid
 from typing import Any, ClassVar, Literal
 
+from mainsequence_command_center import OperationError, OperationStatus, OperationStep
+from mainsequence_command_center import OperationStepStatus as StepStatus
+from ms_markets_connectors.operations.steps import registration_steps as update_registration_steps
 from msm.api.base import MarketsMetaTableRow, operation_result_rows
-from msm.api.http import OperationError, OperationStatus, OperationStep
-from msm.api.http import OperationStepStatus as StepStatus
 from msm.base import markets_table_args, new_markets_uid
 from pydantic import ConfigDict
 from sqlalchemy import JSON, DateTime, Index, String
@@ -283,32 +284,6 @@ def get_asset_registration_operation(
     return AssetRegistrationOperation.get_by_uid(operation_uid)
 
 
-def _updated_steps(
-    operation: AssetRegistrationOperation,
-    *,
-    step_key: str,
-    status: StepStatus,
-    message: str | None,
-) -> list[dict[str, Any]]:
-    now = utc_now().isoformat()
-    found = False
-    updated: list[dict[str, Any]] = []
-    for step in operation.steps:
-        item = OperationStep.model_validate(step).model_dump(mode="json")
-        if item["key"] == step_key:
-            found = True
-            item["status"] = status
-            item["message"] = message
-            if status == "running" and item.get("started_at") is None:
-                item["started_at"] = now
-            if status in {"succeeded", "failed", "skipped"}:
-                item["completed_at"] = now
-        updated.append(item)
-    if not found:
-        raise ValueError(f"Unknown registration operation step {step_key!r}.")
-    return updated
-
-
 def set_asset_registration_step(
     operation: AssetRegistrationOperation,
     *,
@@ -328,8 +303,9 @@ def set_asset_registration_step(
         {
             "status": "running" if status in {"running", "succeeded"} else operation.status,
             "current_step": step_key if status == "running" else None,
-            "steps": _updated_steps(
+            "steps": update_registration_steps(
                 operation,
+                now=utc_now().isoformat(),
                 step_key=step_key,
                 status=status,
                 message=message,
@@ -367,8 +343,9 @@ def fail_asset_registration_operation(
 ) -> AssetRegistrationOperation:
     now = utc_now()
     validated_error = OperationError.model_validate(error)
-    failed_steps = _updated_steps(
+    failed_steps = update_registration_steps(
         operation,
+        now=utc_now().isoformat(),
         step_key=step_key,
         status="failed",
         message=validated_error.message,

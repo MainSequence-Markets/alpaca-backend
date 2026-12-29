@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ms_markets_connectors.fastapi.resources import collection_response
+
 from alpaca_connectors.execution import (
     OrderBatchSubmission,
     OrderLegSpec,
@@ -15,7 +17,6 @@ from alpaca_connectors.execution import (
 )
 
 from ..schemas import OrderBatchSubmitRequest
-from .common import collection_response
 
 
 def _submission(request: OrderBatchSubmitRequest) -> OrderBatchSubmission:

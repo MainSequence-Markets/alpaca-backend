@@ -14,6 +14,14 @@ from dataclasses import asdict, dataclass, replace
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 
+from ms_markets_connectors.services.execution import OrderBatchSubmission as OrderBatchSubmission
+from ms_markets_connectors.services.execution import OrderLegSpec as OrderLegSpec
+from ms_markets_connectors.services.execution import PreTradeCheck as PreTradeCheck
+from ms_markets_connectors.services.execution import PreTradeCheckError as PreTradeCheckError
+from ms_markets_connectors.services.execution import batch_status as batch_status
+from ms_markets_connectors.services.execution import new_fills as new_fills
+from ms_markets_connectors.services.execution import order_rows as order_rows
+
 Side = Literal["buy", "sell"]
 
 ORDER_SIDE_SIGN: dict[str, int] = {"buy": 1, "sell": -1}
@@ -98,59 +106,6 @@ def map_alpaca_order_status(status: Any, *, filled_quantity: float, quantity: fl
     if normalized == "done_for_day":
         return "filled" if filled_quantity + QUANTITY_TOLERANCE >= quantity else "expired"
     return _ALPACA_STATUS_MAP.get(normalized, "submitted")
-
-
-@dataclass(frozen=True, slots=True)
-class PreTradeCheck:
-    """One failed pre-trade check, reported to the caller as structured data."""
-
-    code: str
-    message: str
-    client_order_id: str | None = None
-
-    def as_payload(self) -> dict[str, Any]:
-        return {key: value for key, value in asdict(self).items() if value is not None}
-
-
-class PreTradeCheckError(ValueError):
-    """The batch was refused before any order reached Alpaca.
-
-    The HTTP layer maps it to ``409`` with ``code`` (the single failed check's code, or
-    ``pre_trade_checks_failed`` when several failed) and the list of ``checks``.
-    """
-
-    def __init__(self, checks: list[PreTradeCheck]) -> None:
-        if not checks:
-            raise ValueError("PreTradeCheckError needs at least one failed check.")
-        self.checks = list(checks)
-        super().__init__(" ".join(check.message for check in self.checks))
-
-    @property
-    def code(self) -> str:
-        return self.checks[0].code if len(self.checks) == 1 else "pre_trade_checks_failed"
-
-
-@dataclass(frozen=True, slots=True)
-class OrderLegSpec:
-    """One requested order: the wire contract of ``POST .../orders/actions/submit``."""
-
-    client_order_id: str
-    asset_identifier: str
-    symbol: str
-    side: Side
-    quantity: float
-    order_type: str = "market"
-    time_in_force: str = "day"
-
-
-@dataclass(frozen=True, slots=True)
-class OrderBatchSubmission:
-    batch_id: str
-    legs: tuple[OrderLegSpec, ...]
-    # A ``day`` market order placed while the market is closed is queued by Alpaca for the next
-    # open. The preflight refuses such a batch by default (``market_closed``); a caller that wants
-    # the queue says so explicitly. Submit leaves the market hours to Alpaca either way.
-    queue_when_closed: bool = False
 
 
 @dataclass(slots=True)
@@ -268,31 +223,6 @@ def rejected_record(
     )
 
 
-def batch_status(records: list[OrderRecord]) -> str:
-    """The batch outcome in the order vocabulary: ``submitted`` until every order is terminal."""
-    if not records:
-        return "failed"
-    if not all(record.terminal for record in records):
-        return "partially_filled" if any(r.filled_quantity > 0 for r in records) else "submitted"
-    statuses = {record.status for record in records}
-    if statuses == {"filled"}:
-        return "filled"
-    if any(record.filled_quantity > 0 for record in records):
-        return "partially_filled"
-    if len(statuses) == 1:
-        return statuses.pop()
-    return "failed"
-
-
-def new_fills(before: list[OrderRecord], after: list[OrderRecord]) -> bool:
-    """Whether ``after`` carries a fill quantity that ``before`` did not."""
-    previous = {record.client_order_id: record.filled_quantity for record in before}
-    return any(
-        record.filled_quantity > previous.get(record.client_order_id, 0.0) + QUANTITY_TOLERANCE
-        for record in after
-    )
-
-
 def parse_alpaca_asset_identifier(asset_identifier: str) -> uuid.UUID | None:
     """The Alpaca asset UUID behind a canonical ``ALPACA::<uuid>`` identifier, or ``None``."""
     from alpaca_connectors.assets.alpaca_asset_details import parse_alpaca_unique_identifier
@@ -301,24 +231,6 @@ def parse_alpaca_asset_identifier(asset_identifier: str) -> uuid.UUID | None:
         return parse_alpaca_unique_identifier(asset_identifier)
     except (TypeError, ValueError):
         return None
-
-
-def order_rows(records: list[OrderRecord], *, account_identifier: str) -> list[dict[str, Any]]:
-    """One Markets ``Order`` row per order, as ``OrderManager.create_batch`` takes it: the order's
-    uid, account, asset and the terms it was placed with, which never change (ADR 0064)."""
-    return [
-        {
-            "uid": record.order_uid,
-            "account_identifier": account_identifier,
-            "asset_identifier": record.asset_identifier,
-            "order_side": record.side_sign,
-            "order_type": record.order_type,
-            "quantity": float(record.quantity),
-            "time_in_force": record.time_in_force,
-            "client_order_id": record.client_order_id,
-        }
-        for record in records
-    ]
 
 
 def _order_state(record: OrderRecord) -> dict[str, Any] | None:

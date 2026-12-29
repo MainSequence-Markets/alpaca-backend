@@ -16,6 +16,10 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from ms_markets_connectors.operations.jobs import _canonical_uid
+from ms_markets_connectors.operations.jobs import _image_ready as _job_image_is_ready
+from ms_markets_connectors.operations.jobs import _status as _normalized_status
+
 from alpaca_connectors.operations.configuration_jobs import (
     RUN_SCAN_LIMIT,
     RUNNING_JOB_STATUSES,
@@ -53,32 +57,6 @@ class AlpacaBarsUpdateJobRun:
     command_args: list[str]
     logs_url: str | None
     failure_message: str | None
-
-
-def _canonical_uid(value: uuid.UUID | str, *, label: str) -> str:
-    try:
-        return str(uuid.UUID(str(value)))
-    except ValueError as exc:
-        raise ValueError(f"{label} must be a valid UUID.") from exc
-
-
-def _normalized_status(value: Any) -> str:
-    raw = getattr(value, "value", value)
-    status = str(raw or "queued").strip().upper()
-    aliases = {
-        "COMPLETE": "SUCCEEDED",
-        "COMPLETED": "SUCCEEDED",
-        "SUCCESS": "SUCCEEDED",
-        "SUCCESSFUL": "SUCCEEDED",
-        "ERROR": "FAILED",
-        "ERRORED": "FAILED",
-    }
-    return aliases.get(status, status)
-
-
-def _job_image_is_ready(job: Any) -> bool:
-    value = getattr(job.image_status, "value", job.image_status)
-    return str(value or "").strip().lower() == "ready"
 
 
 def _resolve_update_job() -> Any:
@@ -207,37 +185,14 @@ def dispatch_scheduled_bar_updates() -> dict[str, Any]:
     from alpaca_connectors.market_data import scheduled_bar_configuration_uids
 
     job = _resolve_update_job()
-    configuration_uids = [
-        _canonical_uid(value, label="Configuration UID")
-        for value in scheduled_bar_configuration_uids()
-    ]
-    active = _active_configuration_uids(job)
-    launched: list[dict[str, str]] = []
-    skipped: list[dict[str, str]] = []
-    failed: list[dict[str, str]] = []
-    for configuration_uid in configuration_uids:
-        if configuration_uid in active:
-            skipped.append(
-                {"configuration_uid": configuration_uid, "reason": "pending or running JobRun"}
-            )
-            continue
-        # One configuration's failure must not stop the others.
-        try:
-            submission = _start_update(job, configuration_uid)
-        except Exception as exc:
-            failed.append({"configuration_uid": configuration_uid, "error": repr(exc)})
-            continue
-        launched.append(
-            {"configuration_uid": configuration_uid, "job_run_uid": submission.job_run_uid}
-        )
-    return {
-        "kind": "bars",
-        "job_uid": str(job.uid),
-        "scheduled_configurations": len(configuration_uids),
-        "launched": launched,
-        "skipped": skipped,
-        "failed": failed,
-    }
+    from ms_markets_connectors.operations.jobs import dispatch_bars
+
+    return dispatch_bars(
+        job=job,
+        selected=scheduled_bar_configuration_uids(),
+        active=_active_configuration_uids(job),
+        start_run=_start_update,
+    )
 
 
 def build_bars_dispatcher_argument_parser() -> argparse.ArgumentParser:

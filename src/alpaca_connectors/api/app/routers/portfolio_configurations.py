@@ -10,6 +10,21 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Body, Query
+from ms_markets_connectors.contracts.resources import (
+    PortfolioJobRunAcceptedResponse,
+    PortfolioJobRunResponse,
+    PortfolioPublishedWeightsResponse,
+    PortfolioRebalanceConfigurationResponse,
+    PortfolioRebalanceConfigurationUpdateRequest,
+    ResourceCollection,
+    ResourceDiscoveryResponse,
+    SignalObservationsResponse,
+)
+from ms_markets_connectors.fastapi.resources import (
+    resource_discovery,
+    validate_ordering,
+    validate_page_window,
+)
 
 from ..errors import api_http_error, not_found
 from ..identity import acting_owner
@@ -19,20 +34,11 @@ from ..schemas import (
     PortfolioConfigurationUpdateRequest,
     PortfolioCreateRequest,
     PortfolioCreateResponse,
-    PortfolioJobRunAcceptedResponse,
-    PortfolioJobRunResponse,
-    PortfolioPublishedWeightsResponse,
     PortfolioRebalanceConfigurationCreateRequest,
-    PortfolioRebalanceConfigurationResponse,
-    PortfolioRebalanceConfigurationUpdateRequest,
     PortfolioWeightsRequest,
     ProvidedWeightsPortfolioCreateRequest,
     ProvidedWeightsPortfolioCreateResponse,
-    ResourceCollection,
-    ResourceDiscoveryResponse,
-    SignalObservationsResponse,
 )
-from ..services.common import resource_discovery, validate_ordering, validate_page_window
 from ..services.portfolio_configurations import (
     configuration_runs,
     configuration_weights,

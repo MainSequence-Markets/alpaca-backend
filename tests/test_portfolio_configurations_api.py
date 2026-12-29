@@ -6,13 +6,15 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
-
-from alpaca_connectors.api.app.schemas import (
+from ms_markets_connectors.contracts.resources import (
     ConfigurationJobResponse,
-    PortfolioConfigurationDetailResponse,
-    PortfolioConfigurationResponse,
     PortfolioJobRunAcceptedResponse,
     PortfolioRebalanceConfigurationResponse,
+)
+
+from alpaca_connectors.api.app.schemas import (
+    PortfolioConfigurationDetailResponse,
+    PortfolioConfigurationResponse,
 )
 from alpaca_connectors.api.app.services import configuration_jobs as job_shaping
 from alpaca_connectors.api.app.services import portfolio_configurations as portfolio_service

@@ -5,14 +5,18 @@ from __future__ import annotations
 import datetime as dt
 
 from fastapi import APIRouter, Query
-
-from ..errors import api_http_error, not_found
-from ..schemas import (
+from ms_markets_connectors.contracts.resources import (
     MarketDataDatasetResponse,
     ResourceCollection,
     ResourceDiscoveryResponse,
 )
-from ..services.common import resource_discovery, validate_ordering, validate_page_window
+from ms_markets_connectors.fastapi.resources import (
+    resource_discovery,
+    validate_ordering,
+    validate_page_window,
+)
+
+from ..errors import api_http_error, not_found
 from ..services.market_data import (
     get_dataset,
     list_datasets,

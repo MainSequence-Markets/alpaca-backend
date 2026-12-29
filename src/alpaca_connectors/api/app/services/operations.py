@@ -6,12 +6,12 @@ API workflow (ADR 0013), whose arguments select the configuration they report.
 
 from __future__ import annotations
 
+from ms_markets_connectors.contracts.resources import JobRunStatusResponse
+
 from alpaca_connectors.operations import (
     get_alpaca_bars_update_job_run,
     get_configuration_job_run,
 )
-
-from ..schemas import JobRunStatusResponse
 
 
 def get_job_run(job_run_uid: str) -> JobRunStatusResponse | None:

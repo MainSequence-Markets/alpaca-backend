@@ -4,6 +4,10 @@
 
 Accepted on 2026-09-09.
 
+[ADR 0036](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/main/docs/adrs/https://github.com/MainSequence-Markets/ms-markets-connectors/blob/main/docs/implementation_tasks/0036_ms_markets_connectors.md) proposes moving generic HTTP imports
+to Command Center and the account sync protocol to `ms-markets-connectors`.
+This decision remains in effect until adoption.
+
 ## Context
 
 The Alpaca and Binance connector APIs independently implemented the same provider-neutral HTTP

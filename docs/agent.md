@@ -552,7 +552,7 @@ record how each range got there.
   - **Progress on a long request (ms-markets 6.5.0, its ADR 0068).** A caller that sends an
     action's own request with `Accept: text/event-stream` can get an event stream instead of the
     JSON body: zero or more `progress` events, each a whole `OperationProgress`, then one
-    `result` event carrying the ordinary body or one `error` event. `msm.api.http` gains
+    `result` event carrying the ordinary body or one `error` event. `mainsequence_command_center` supplies
     `OperationProgress`, `accepts_progress_stream`, `progress_event`, `result_event`,
     `error_event` and `progress_stream_response` for a connector, and `iter_progress_stream`
     and `ProgressStreamParser` for a caller. The release is additive: no route of this

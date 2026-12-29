@@ -6,6 +6,7 @@ from collections.abc import Callable
 from typing import Any
 
 from alpaca.common.exceptions import APIError as AlpacaAPIError
+from ms_markets_connectors.fastapi.resources import collection_response, serialize_asset_mapping
 
 from alpaca_connectors.assets import (
     build_alpaca_us_equity_registration_plan,
@@ -29,7 +30,6 @@ from ..schemas import (
     AssetRegistrationOperationResponse,
     AssetRegistrationRequest,
 )
-from .common import collection_response, serialize_asset_mapping
 
 ProgressCallback = Callable[[str, str, str | None], None]
 
@@ -362,40 +362,17 @@ def run_asset_registration_operation(
     The operation is read once; each progress write starts from the row the previous one
     answered, never from a new read (issue #46).
     """
-    operation = get_asset_registration_operation(operation_uid)
-    if operation is None:
-        raise LookupError(f"Asset registration operation {operation_uid!s} does not exist.")
-    current_step = "prepare_scope"
+    from ms_markets_connectors.services.registration import run_registration
 
-    def progress(step_key: str, status: str, message: str | None) -> None:
-        nonlocal current_step, operation
-        current_step = step_key
-        operation = set_asset_registration_step(
-            operation,
-            step_key=step_key,
-            status=status,
-            message=message,
-        )
-
-    try:
-        if action == "plan":
-            result = build_asset_registration_discovery(request, progress=progress)
-        else:
-            result = execute_asset_registration(request, progress=progress)
-    except Exception as exc:
-        public_error = _asset_registration_public_error(
-            exc,
-            step_key=current_step,
-            timeout=request.timeout,
-        )
-        fail_asset_registration_operation(
-            operation,
-            step_key=current_step,
-            error=public_error,
-        )
-        return
-
-    complete_asset_registration_operation(
-        operation,
-        result=result.model_dump(mode="json"),
+    run_registration(
+        operation_uid,
+        action=action,
+        request=request,
+        read=get_asset_registration_operation,
+        advance=set_asset_registration_step,
+        plan=build_asset_registration_discovery,
+        execute=execute_asset_registration,
+        public_error_for=_asset_registration_public_error,
+        fail=fail_asset_registration_operation,
+        complete=complete_asset_registration_operation,
     )

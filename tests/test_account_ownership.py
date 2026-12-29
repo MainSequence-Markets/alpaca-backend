@@ -18,6 +18,8 @@ import pytest
 import yaml
 from conftest import CALLER_UID, OTHER_CALLER_UID
 from fastapi.testclient import TestClient
+from ms_markets_connectors.contracts.resources import AccountResponse
+from ms_markets_connectors.fastapi.resources import collection_response
 from test_account_services import (
     EXTERNAL_NAMES,
     StubTradingClient,
@@ -43,8 +45,6 @@ from alpaca_connectors.api.app.caller_context import (
 )
 from alpaca_connectors.api.app.identity import acting_owner
 from alpaca_connectors.api.app.main import create_app
-from alpaca_connectors.api.app.schemas import AccountResponse
-from alpaca_connectors.api.app.services.common import collection_response
 
 ROOT = Path(__file__).resolve().parents[1]
 GATEWAY_UID = "77777777-7777-4777-8777-777777777777"

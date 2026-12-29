@@ -12,18 +12,18 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Query
-from msm.api.http import BulkActionPreflightResponse
+from mainsequence_command_center import BulkActionPreflightResponse
+from ms_markets_connectors.contracts.resources import (
+    OrderBatchActionRequest,
+    OrderBatchResponse,
+    ResourceCollection,
+)
+from ms_markets_connectors.fastapi.resources import validate_page_window
 
 from ..errors import api_http_error
 from ..identity import acting_owner
-from ..schemas import (
-    OrderBatchActionRequest,
-    OrderBatchResponse,
-    OrderBatchSubmitRequest,
-    ResourceCollection,
-)
+from ..schemas import OrderBatchSubmitRequest
 from ..services.accounts import log_account_action, require_path_account_access
-from ..services.common import validate_page_window
 from ..services.orders import (
     cancel_orders,
     list_orders,

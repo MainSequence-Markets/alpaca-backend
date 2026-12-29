@@ -9,27 +9,29 @@ from unittest.mock import patch
 import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
-from msm.api.http import (
+from mainsequence_command_center import (
     BulkActionExecutionRequest,
     BulkActionPreflightResponse,
     ObservableOperation,
     ResourceDiscovery,
 )
-from msm.api.http import ResourceCollection as MarketsResourceCollection
-from msm.api.http import api_http_error as markets_api_http_error
+from mainsequence_command_center import ResourceCollection as MarketsResourceCollection
+from mainsequence_command_center.fastapi import api_http_error as markets_api_http_error
+from ms_markets_connectors.contracts.resources import (
+    AccountResponse,
+    BarConfigurationUpdateAcceptedResponse,
+    JobRunStatusResponse,
+    ResourceCollection,
+    ResourceDiscoveryResponse,
+)
 from starlette.routing import Match
 
 from alpaca_connectors.api.app.main import app
 from alpaca_connectors.api.app.schemas import (
-    AccountResponse,
     AssetRegistrationOperationResponse,
     AssetRegistrationRequest,
-    BarConfigurationUpdateAcceptedResponse,
     BulkActionRequest,
-    JobRunStatusResponse,
     ProjectConfigurationResponse,
-    ResourceCollection,
-    ResourceDiscoveryResponse,
 )
 from alpaca_connectors.holdings.services import AccountHoldingsRegistryError
 from alpaca_connectors.platform_secrets import PlatformSecretAccessError
@@ -865,7 +867,7 @@ class ApiAppTests(unittest.TestCase):
         self.assertIn("scheduled", [item["key"] for item in filters])
         self.assertIn("scheduled", [column["id"] for column in discovery["list"]["columns"]])
 
-        from alpaca_connectors.api.app.services.common import collection_response
+        from ms_markets_connectors.fastapi.resources import collection_response
 
         empty = collection_response(items=[], total=0, limit=25, offset=0)
         with patch(

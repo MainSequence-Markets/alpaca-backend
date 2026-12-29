@@ -8,6 +8,10 @@ import json
 from dataclasses import asdict
 from typing import Any
 
+from ms_markets_connectors.cli.bars import _add_configuration_values
+from ms_markets_connectors.cli.bars import parse_csv as parse_csv
+from ms_markets_connectors.cli.bars import parse_tickers as parse_tickers
+
 from alpaca_connectors.market_data import normalize_frequency_id
 
 DEFAULT_PRICE_UPDATE_FEED = "sip"
@@ -19,17 +23,6 @@ def _print(value: Any) -> None:
     if hasattr(value, "__dataclass_fields__"):
         value = asdict(value)
     print(json.dumps(value, indent=2, sort_keys=True, default=str))
-
-
-def parse_csv(raw_value: str) -> list[str]:
-    values = [value.strip() for value in raw_value.split(",") if value.strip()]
-    if not values:
-        raise ValueError("At least one value must be provided.")
-    return list(dict.fromkeys(values))
-
-
-def parse_tickers(raw_value: str) -> list[str]:
-    return [value.upper() for value in parse_csv(raw_value)]
 
 
 def normalize_price_update_period(period: str) -> str:
@@ -47,50 +40,15 @@ def configure_run_parser(parser: argparse.ArgumentParser) -> None:
 
 
 def configure_configuration_list_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--limit", type=int, default=25)
-    parser.add_argument("--offset", type=int, default=0)
-    parser.add_argument("--search")
-    parser.add_argument("--enabled", action=argparse.BooleanOptionalAction, default=None)
-    parser.add_argument("--scheduled", action=argparse.BooleanOptionalAction, default=None)
-    parser.add_argument("--asset-source", choices=("assets", "account_holdings", "portfolios"))
-    parser.add_argument("--ordering", default="name")
-    parser.set_defaults(handler=run_configuration_list_command)
+    from ms_markets_connectors.cli.parsers import bars_configuration_list_parser
+
+    bars_configuration_list_parser(parser, run_configuration_list_command)
 
 
 def configure_configuration_get_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("configuration_uid")
-    parser.set_defaults(handler=run_configuration_get_command)
+    from ms_markets_connectors.cli.parsers import bars_configuration_get_parser
 
-
-def _add_configuration_values(parser: argparse.ArgumentParser, *, required: bool) -> None:
-    parser.add_argument("--name", required=required)
-    parser.add_argument("--description")
-    parser.add_argument("--account-uid", required=required)
-    # A feed of an account; a portfolio's own configuration is made with the portfolio (ADR 0028).
-    # A `portfolios` feed prices the portfolios not yet adopted that name it, as before.
-    parser.add_argument(
-        "--asset-source",
-        required=required,
-        choices=("assets", "account_holdings", "portfolios"),
-    )
-    parser.add_argument("--asset-uids", help="Comma-separated Asset UIDs for the assets source.")
-    parser.add_argument("--frequency", required=required)
-    parser.add_argument("--feed", required=required)
-    parser.add_argument("--adjustment", required=required)
-    parser.add_argument(
-        "--enabled",
-        action=argparse.BooleanOptionalAction,
-        default=True if required else None,
-    )
-    parser.add_argument(
-        "--scheduled",
-        action=argparse.BooleanOptionalAction,
-        default=True if required else None,
-        help=(
-            "Include the configuration in the daily bars update; --no-scheduled leaves it to "
-            "on-demand runs."
-        ),
-    )
+    bars_configuration_get_parser(parser, run_configuration_get_command)
 
 
 def configure_configuration_create_parser(parser: argparse.ArgumentParser) -> None:
@@ -105,31 +63,27 @@ def configure_configuration_update_parser(parser: argparse.ArgumentParser) -> No
 
 
 def configure_configuration_delete_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("configuration_uid")
-    parser.add_argument("--execute", action="store_true")
-    parser.set_defaults(handler=run_configuration_delete_command)
+    from ms_markets_connectors.cli.parsers import bars_configuration_delete_parser
+
+    bars_configuration_delete_parser(parser, run_configuration_delete_command)
 
 
 def configure_dataset_list_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--ordering", default="frequency_id")
-    parser.set_defaults(handler=run_dataset_list_command)
+    from ms_markets_connectors.cli.parsers import bars_dataset_list_parser
+
+    bars_dataset_list_parser(parser, run_dataset_list_command)
 
 
 def configure_dataset_get_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("dataset_uid")
-    parser.set_defaults(handler=run_dataset_get_command)
+    from ms_markets_connectors.cli.parsers import bars_dataset_get_parser
+
+    bars_dataset_get_parser(parser, run_dataset_get_command)
 
 
 def configure_prices_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--dataset-uid", required=True)
-    parser.add_argument("--asset-uids")
-    parser.add_argument("--asset-identifiers")
-    parser.add_argument("--start")
-    parser.add_argument("--end")
-    parser.add_argument("--limit", type=int, default=100)
-    parser.add_argument("--offset", type=int, default=0)
-    parser.add_argument("--ordering", default="-time_index")
-    parser.set_defaults(handler=run_prices_command)
+    from ms_markets_connectors.cli.parsers import bars_prices_parser
+
+    bars_prices_parser(parser, run_prices_command)
 
 
 def run_bars_command(args: argparse.Namespace) -> int:

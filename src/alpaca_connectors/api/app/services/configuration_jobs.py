@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from dataclasses import asdict
 from typing import Any
 
-from ..schemas import ConfigurationJobResponse
+from ms_markets_connectors.contracts.resources import ConfigurationJobResponse
 
 
 def _value(value: Any, key: str, default: Any = None) -> Any:

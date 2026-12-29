@@ -22,24 +22,21 @@ def _print(value: Any) -> None:
 
 
 def configure_list_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--limit", type=int, default=25)
-    parser.add_argument("--offset", type=int, default=0)
-    parser.add_argument("--search")
-    parser.add_argument("--account-uid")
-    parser.add_argument("--signal-definition-uid")
-    parser.add_argument("--ordering", default="name")
-    parser.set_defaults(handler=run_list_command)
+    from ms_markets_connectors.cli.parsers import portfolios_list_parser
+
+    portfolios_list_parser(parser, run_list_command)
 
 
 def configure_get_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("configuration_uid")
-    parser.set_defaults(handler=run_get_command)
+    from ms_markets_connectors.cli.parsers import portfolios_get_parser
+
+    portfolios_get_parser(parser, run_get_command)
 
 
 def configure_delete_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("configuration_uid")
-    parser.add_argument("--execute", action="store_true")
-    parser.set_defaults(handler=run_delete_command)
+    from ms_markets_connectors.cli.parsers import portfolios_delete_parser
+
+    portfolios_delete_parser(parser, run_delete_command)
 
 
 def configure_adopt_parser(parser: argparse.ArgumentParser) -> None:
@@ -53,27 +50,27 @@ def configure_adopt_parser(parser: argparse.ArgumentParser) -> None:
 
 
 def configure_action_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("configuration_uid")
-    parser.set_defaults(handler=run_run_command)
+    from ms_markets_connectors.cli.parsers import portfolios_action_parser
+
+    portfolios_action_parser(parser, run_run_command)
 
 
 def configure_runs_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("configuration_uid")
-    parser.add_argument("--limit", type=int, default=25)
-    parser.set_defaults(handler=run_runs_command)
+    from ms_markets_connectors.cli.parsers import portfolios_runs_parser
+
+    portfolios_runs_parser(parser, run_runs_command)
 
 
 def configure_rebalance_list_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--limit", type=int, default=25)
-    parser.add_argument("--offset", type=int, default=0)
-    parser.add_argument("--search")
-    parser.add_argument("--ordering", default="name")
-    parser.set_defaults(handler=run_rebalance_list_command)
+    from ms_markets_connectors.cli.parsers import portfolios_rebalance_list_parser
+
+    portfolios_rebalance_list_parser(parser, run_rebalance_list_command)
 
 
 def configure_rebalance_get_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("configuration_uid")
-    parser.set_defaults(handler=run_rebalance_get_command)
+    from ms_markets_connectors.cli.parsers import portfolios_rebalance_get_parser
+
+    portfolios_rebalance_get_parser(parser, run_rebalance_get_command)
 
 
 def configure_rebalance_create_parser(parser: argparse.ArgumentParser) -> None:
@@ -102,23 +99,15 @@ def configure_rebalance_create_parser(parser: argparse.ArgumentParser) -> None:
 
 
 def configure_rebalance_update_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("configuration_uid")
-    parser.add_argument("--name")
-    parser.add_argument("--description")
-    parser.add_argument("--strategy", choices=("calendar_event_signal", "immediate_signal"))
-    parser.add_argument("--calendar-identifier")
-    parser.add_argument("--session-label")
-    parser.add_argument("--rebalance-event", choices=("market_open", "market_close"))
-    parser.add_argument("--event-offset-seconds", type=int)
-    parser.add_argument("--rebalance-cadence", choices=("every_session", "weekly"))
-    parser.add_argument("--rebalance-weekday", type=int, choices=range(7))
-    parser.set_defaults(handler=run_rebalance_update_command)
+    from ms_markets_connectors.cli.parsers import portfolios_rebalance_update_parser
+
+    portfolios_rebalance_update_parser(parser, run_rebalance_update_command)
 
 
 def configure_rebalance_delete_parser(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("configuration_uid")
-    parser.add_argument("--execute", action="store_true")
-    parser.set_defaults(handler=run_rebalance_delete_command)
+    from ms_markets_connectors.cli.parsers import portfolios_rebalance_delete_parser
+
+    portfolios_rebalance_delete_parser(parser, run_rebalance_delete_command)
 
 
 def run_list_command(args: argparse.Namespace) -> int:

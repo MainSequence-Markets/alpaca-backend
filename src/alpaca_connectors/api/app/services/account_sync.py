@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import asdict
 from typing import Any
 
-from msm.api.http import OperationError
+from mainsequence_command_center import OperationError
+from ms_markets_connectors.contracts.account_sync import (
+    AccountSyncOperation as AccountSyncOperationResponse,
+)
+from ms_markets_connectors.contracts.account_sync import AccountSyncResult
 from pydantic import ValidationError
 
 from alpaca_connectors.account.credentials import (
@@ -34,11 +37,6 @@ from alpaca_connectors.holdings.allocation import (
 )
 from alpaca_connectors.holdings.sizing import PortfolioRebalancePending
 from alpaca_connectors.operations.account_sync import (
-    ALLOCATE_STEP,
-    CAPTURE_STEP,
-    DEFERRED_MESSAGE,
-    NO_TARGET_MESSAGE,
-    SIZE_STEP,
     AccountSyncOperation,
     StepTimes,
     fail_account_sync_operation,
@@ -48,7 +46,6 @@ from alpaca_connectors.operations.account_sync import (
 )
 
 from ..errors import api_http_error
-from ..schemas import AccountSyncOperationResponse, AccountSyncResult
 
 logger = logging.getLogger(__name__)
 
@@ -135,35 +132,6 @@ def sync_result(
     )
 
 
-class _AlpacaTime:
-    """Seconds spent in Alpaca calls during one sync, for the sync's timing log line."""
-
-    def __init__(self) -> None:
-        self.seconds = 0.0
-
-    def timed(self, call: Callable[..., Any]) -> Callable[..., Any]:
-        def run(*args: Any, **kwargs: Any) -> Any:
-            started = time.monotonic()
-            try:
-                return call(*args, **kwargs)
-            finally:
-                self.seconds += time.monotonic() - started
-
-        return run
-
-
-class _TimedClient:
-    """An Alpaca trading client whose calls add to ``_AlpacaTime``."""
-
-    def __init__(self, client: Any, alpaca: _AlpacaTime) -> None:
-        self._client = client
-        self._alpaca = alpaca
-
-    def __getattr__(self, name: str) -> Any:
-        value = getattr(self._client, name)
-        return self._alpaca.timed(value) if callable(value) else value
-
-
 def capture_holdings(
     account_uid: str, *, registration: Mapping[str, Any], client: Any
 ) -> dict[str, Any]:
@@ -212,74 +180,33 @@ def sync_account(
     step's own start and end are recorded on the operation's steps, and logged with the time
     spent in Alpaca in one line, when the sync ends (issue #46).
     """
-    from alpaca_connectors.markets_api import all_together
+    from ms_markets_connectors.services.sync import synchronize
 
     if registration is None:
         registration = get_account_registration(account_uid)
-    operation, credentials = all_together(
-        lambda: start_account_sync_operation(account_uid=account_uid, owner=owner),
-        lambda: _credentials_or_error(registration),
-    )
-    step = CAPTURE_STEP
-    alpaca = _AlpacaTime()
-    times: dict[str, tuple[dt.datetime, dt.datetime]] = {}
-    started = _now()
-
-    def finish_step(next_step: str) -> None:
-        nonlocal step, started
-        now = _now()
-        times[step] = (started, now)
-        step, started = next_step, now
-
-    try:
-        if isinstance(credentials, Exception):
-            raise credentials
-        client = _TimedClient(
-            build_alpaca_trading_client(
-                credentials=credentials, paper=bool(registration["is_paper"])
-            ),
-            alpaca,
-        )
-        captured, target = all_together(
-            lambda: capture_holdings(account_uid, registration=registration, client=client),
-            lambda: _target_or_error(account_uid),
-        )
-        allocation = None
-        deferred = None
-        if captured.get("holdings_set_uid") is not None:
-            finish_step(SIZE_STEP)
-            if isinstance(target, Exception):
-                raise target
-            try:
-                sized = size_account_target(
-                    account_uid,
-                    valuation_time=captured["time_index"],
-                    equity=captured.get("equity"),
-                    price_reader=alpaca.timed(account_price_reader(credentials)),
-                    target=target,
-                )
-            except PortfolioRebalancePending as pending:
-                sized, deferred = None, pending
-            if sized is not None:
-                finish_step(ALLOCATE_STEP)
-                allocation = allocate_sized_target(account_uid, sized)
-        result = sync_result(captured, allocation, deferred=deferred)
-    except Exception as exc:
-        finish_step(step)
-        _log_timings(account_uid, "failed", times, alpaca.seconds)
-        return operation_response(
-            fail_account_sync_operation(operation, error=sync_error(exc), step=step, times=times)
-        )
-    finish_step(step)
-    _log_timings(account_uid, "succeeded", times, alpaca.seconds)
-    return operation_response(
-        succeed_account_sync_operation(
-            operation,
-            result=result.model_dump(mode="json"),
-            skipped=() if allocation is not None else (SIZE_STEP, ALLOCATE_STEP),
-            skipped_message=DEFERRED_MESSAGE if deferred is not None else NO_TARGET_MESSAGE,
-            times=times,
-        )
+    return synchronize(
+        account_uid,
+        owner=owner,
+        start=start_account_sync_operation,
+        credentials_or_error=lambda: _credentials_or_error(registration),
+        build_client=lambda credentials: build_alpaca_trading_client(
+            credentials=credentials, paper=bool(registration["is_paper"])
+        ),
+        capture=lambda client: capture_holdings(
+            account_uid, registration=registration, client=client
+        ),
+        target_or_error=lambda: _target_or_error(account_uid),
+        prices=account_price_reader,
+        size=size_account_target,
+        allocate=allocate_sized_target,
+        deferred_type=PortfolioRebalancePending,
+        format_result=sync_result,
+        success=succeed_account_sync_operation,
+        failure=fail_account_sync_operation,
+        public_error=sync_error,
+        respond=operation_response,
+        log_timings=_log_timings,
+        now=_now,
     )
 
 

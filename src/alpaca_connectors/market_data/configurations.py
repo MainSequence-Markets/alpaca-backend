@@ -11,8 +11,11 @@ from __future__ import annotations
 import datetime as dt
 import uuid
 from collections.abc import Mapping
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar
 
+from ms_markets_connectors.services.bars import ASSET_SOURCES as ASSET_SOURCES
+from ms_markets_connectors.services.bars import AssetSource as AssetSource
+from ms_markets_connectors.services.bars import validate_configuration_scope as _scope
 from msm.api.base import MarketsMetaTableRow, operation_result_rows
 from msm.base import markets_table_args, new_markets_uid
 from msm.models import AccountTable
@@ -40,8 +43,6 @@ from alpaca_connectors.metatables import (
 )
 from metatables import schema_table_name
 
-AssetSource = Literal["assets", "account_holdings", "portfolios"]
-ASSET_SOURCES: tuple[AssetSource, ...] = ("assets", "account_holdings", "portfolios")
 # A bars feed's sources; a portfolio's own configuration prices its portfolio (`portfolios`).
 # A feed of an account may also be a ``portfolios`` feed, which prices the portfolios not yet
 # adopted that name it, as before ADR 0028.
@@ -328,33 +329,14 @@ def _normalize_description(value: str | None) -> str | None:
 
 
 def validate_configuration_scope(
-    *,
-    asset_source: str,
-    asset_uids: list[uuid.UUID | str] | None,
-    portfolio_owned: bool = False,
+    *, asset_source: str, asset_uids: list[uuid.UUID | str] | None, portfolio_owned: bool = False
 ) -> tuple[AssetSource, list[uuid.UUID]]:
-    """Normalize and validate the mutually exclusive source shapes.
-
-    A portfolio's own configuration prices that portfolio's assets, the ``portfolios`` source
-    (ADR 0028). A bars feed of an account prices explicit assets, the account's holdings, or, as
-    before ADR 0028, the portfolios not yet adopted that name it.
-    """
-    normalized_source = asset_source.strip().lower()
-    if normalized_source not in ASSET_SOURCES:
-        raise ValueError(
-            f"Unsupported asset_source {asset_source!r}. Expected one of {list(ASSET_SOURCES)!r}."
-        )
-    if portfolio_owned and normalized_source != "portfolios":
-        raise ValueError("A portfolio's own bars configuration prices its portfolio's assets.")
-    normalized_asset_uids = list(
-        dict.fromkeys(uuid.UUID(str(asset_uid)) for asset_uid in (asset_uids or []))
+    return _scope(
+        asset_source=asset_source,
+        asset_uids=asset_uids,
+        portfolio_owned=portfolio_owned,
+        allow_legacy_portfolios=True,
     )
-    if normalized_source == "assets":
-        if not normalized_asset_uids:
-            raise ValueError("assets source requires asset_uids.")
-    elif normalized_asset_uids:
-        raise ValueError(f"{normalized_source} source forbids asset_uids.")
-    return normalized_source, normalized_asset_uids  # type: ignore[return-value]
 
 
 def _validate_references(

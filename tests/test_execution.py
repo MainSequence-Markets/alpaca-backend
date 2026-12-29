@@ -207,6 +207,26 @@ class FakeLedger:
         self.cash_ensured = 0
         self.execution_writes = 0
 
+    def claim_batch(self, *, batch_id, account_uid, when, metadata):
+        if batch_id in self.batches:
+            raise RuntimeError("batch already reserved")
+        return FakeLedger.create_batch(
+            self,
+            batch_id=batch_id,
+            account_uid=account_uid,
+            target_time=when,
+            status="submitting",
+            metadata=metadata,
+        )
+
+    def reserved_orders(self, account_identifier, client_ids):
+        return [
+            SimpleNamespace(**order)
+            for order in self.orders.values()
+            if order["account_identifier"] == account_identifier
+            and order["client_order_id"] in client_ids
+        ]
+
     def get_batch(self, batch_id):
         return self.batches.get(batch_id)
 
@@ -723,3 +743,96 @@ def test_batch_status_summarises_the_orders() -> None:
     assert batch_status([record("filled", 1.0), record("rejected")]) == "partially_filled"
     assert batch_status([record("rejected"), record("rejected")]) == "rejected"
     assert batch_status([record("cancelled"), record("expired")]) == "failed"
+
+
+def test_missing_historical_order_never_reopens_a_recorded_trade(registration):
+    harness = Harness()
+    request = submission(leg("c-buy", AAPL, "AAPL", "buy", 1))
+    first = submit_order_batch(ACCOUNT_UID, request, deps=harness.deps)
+    harness.client.orders.clear()
+    replay = submit_order_batch(ACCOUNT_UID, request, deps=harness.deps)
+    assert harness.client.submitted == ["c-buy"]
+    assert replay.orders[0].broker_order_id == first.orders[0].broker_order_id
+
+
+def test_order_id_cannot_be_rebound_to_changed_terms(registration):
+    harness = Harness()
+    submit_order_batch(
+        ACCOUNT_UID, submission(leg("c-buy", AAPL, "AAPL", "buy", 1)), deps=harness.deps
+    )
+    with pytest.raises(PreTradeCheckError) as refused:
+        submit_order_batch(
+            ACCOUNT_UID, submission(leg("c-buy", AAPL, "AAPL", "buy", 2)), deps=harness.deps
+        )
+    assert refused.value.checks[0].code == "client_order_id_in_use"
+    assert harness.client.submitted == ["c-buy"]
+
+
+def test_interrupted_placement_waits_for_reconciliation(registration):
+    harness = Harness()
+    request = submission(leg("reserved", AAPL, "AAPL", "buy", 1))
+    with patch.object(harness.client, "submit_order", side_effect=TimeoutError) as send:
+        with pytest.raises(TimeoutError):
+            submit_order_batch(ACCOUNT_UID, request, deps=harness.deps)
+        with pytest.raises(PreTradeCheckError, match="unconfirmed"):
+            submit_order_batch(ACCOUNT_UID, request, deps=harness.deps)
+        send.assert_called_once()
+    assert len(harness.ledger.orders) == 1
+
+
+def test_broker_ack_lost_then_recovered_with_no_new_send(registration):
+    harness = Harness()
+    request = submission(leg("lost", AAPL, "AAPL", "buy", 1))
+    send = harness.client.submit_order
+
+    def lose_reply(*args, **kwargs):
+        send(*args, **kwargs)
+        raise TimeoutError
+
+    with (
+        patch.object(harness.client, "submit_order", side_effect=lose_reply),
+        pytest.raises(TimeoutError),
+    ):
+        submit_order_batch(ACCOUNT_UID, request, deps=harness.deps)
+    result = submit_order_batch(ACCOUNT_UID, request, deps=harness.deps)
+    assert result.orders[0].broker_order_id
+    assert harness.client.submitted == ["lost"]
+
+
+def test_other_batch_cannot_resend_when_venue_history_disappears(registration):
+    harness = Harness()
+    intent = leg("dup", AAPL, "AAPL", "buy", 1)
+    submit_order_batch(ACCOUNT_UID, submission(intent), deps=harness.deps)
+    harness.client.orders.clear()
+    with pytest.raises(PreTradeCheckError, match="different batch"):
+        submit_order_batch(ACCOUNT_UID, submission(intent, batch_id="other"), deps=harness.deps)
+    assert harness.client.submitted == ["dup"]
+
+
+def test_second_worker_cannot_send_an_inflight_batch(registration):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    harness = Harness()
+    request = submission(leg("busy", AAPL, "AAPL", "buy", 1))
+    started, release = Event(), Event()
+    send = harness.client.submit_order
+
+    def blocked(*args, **kwargs):
+        started.set()
+        assert release.wait(5)
+        return send(*args, **kwargs)
+
+    with (
+        patch.object(harness.client, "submit_order", side_effect=blocked),
+        ThreadPoolExecutor(max_workers=1) as pool,
+    ):
+        worker = pool.submit(submit_order_batch, ACCOUNT_UID, request, deps=harness.deps)
+        try:
+            assert started.wait(5)
+            with pytest.raises(PreTradeCheckError, match="unconfirmed"):
+                submit_order_batch(ACCOUNT_UID, request, deps=harness.deps)
+        finally:
+            release.set()
+        worker.result()
+    assert harness.client.submitted == ["busy"]

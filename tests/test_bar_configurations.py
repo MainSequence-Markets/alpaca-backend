@@ -6,13 +6,11 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+from ms_markets_connectors.contracts.resources import BarConfigurationUpdateRequest
 from pydantic import ValidationError
 
 from alpaca_connectors.account.ownership import AccountOwner
-from alpaca_connectors.api.app.schemas import (
-    BarConfigurationCreateRequest,
-    BarConfigurationUpdateRequest,
-)
+from alpaca_connectors.api.app.schemas import BarConfigurationCreateRequest
 from alpaca_connectors.api.app.services.bar_configurations import (
     create_configuration as create_api_configuration,
 )

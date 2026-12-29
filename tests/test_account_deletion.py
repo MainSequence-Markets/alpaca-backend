@@ -405,13 +405,17 @@ def test_several_portfolios_are_preflighted_and_deleted_in_one_request_each() ->
                 },
             ],
         },
-        {"deleted_count": 1, "deleted": [], "failed": []},
     ]
+    client.bulk_delete_portfolios.return_value = SimpleNamespace(
+        deleted=[SimpleNamespace(uid=PORTFOLIO)], failed=[]
+    )
     with patch(
         "alpaca_connectors.runtime.use_markets_api", return_value=SimpleNamespace(client=client)
     ):
         blockers = markets_api.portfolios_delete_blockers([PORTFOLIO, KEPT_PORTFOLIO, missing])
-        markets_api.delete_portfolios([str(PORTFOLIO)])
+        result = markets_api.delete_portfolios([str(PORTFOLIO)])
+        assert result.deleted == [str(PORTFOLIO)]
+        client.bulk_delete_portfolios.assert_called_once_with([str(PORTFOLIO)])
 
     # Each blocker goes to its portfolio; the others are not blocked by it.
     assert blockers[str(PORTFOLIO)] == []
@@ -423,11 +427,6 @@ def test_several_portfolios_are_preflighted_and_deleted_in_one_request_each() ->
             "POST",
             "/api/v1/portfolio/bulk-delete/preflight/",
             json={"selection": {"mode": "explicit", "uids": both}, "options": {}},
-        ),
-        call(
-            "POST",
-            "/api/v1/portfolio/bulk-delete/",
-            json={"selection": {"mode": "explicit", "uids": [str(PORTFOLIO)]}, "options": {}},
         ),
     ]
 
@@ -459,7 +458,7 @@ def test_one_portfolio_is_deleted_through_the_route() -> None:
         "alpaca_connectors.runtime.use_markets_api", return_value=SimpleNamespace(client=client)
     ):
         markets_api.delete_portfolio(str(PORTFOLIO))
-    client.request.assert_called_once_with("DELETE", f"/api/v1/portfolio/{PORTFOLIO}/")
+    client.delete_portfolio.assert_called_once_with(PORTFOLIO)
 
 
 def test_current_targets_are_read_in_pages() -> None:

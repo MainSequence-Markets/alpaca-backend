@@ -9,6 +9,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from ms_markets_connectors.contracts.resources import (
+    PublishedWeightsResponse,
+    SignalDefinitionCreateRequest,
+    SignalDefinitionResponse,
+    SignalDefinitionUpdateRequest,
+    SignalObservationsResponse,
+)
+from ms_markets_connectors.fastapi.resources import collection_response
+
 from alpaca_connectors.account.ownership import AccountOwner
 from alpaca_connectors.portfolios.configurations import portfolio_counts_by_definition
 from alpaca_connectors.portfolios.provided_weights import publish_definition_weights
@@ -23,16 +32,8 @@ from alpaca_connectors.portfolios.signal_definitions import (
 )
 
 from ..errors import not_found
-from ..schemas import (
-    PortfolioWeightsRequest,
-    PublishedWeightsResponse,
-    SignalDefinitionCreateRequest,
-    SignalDefinitionResponse,
-    SignalDefinitionUpdateRequest,
-    SignalObservationsResponse,
-)
+from ..schemas import PortfolioWeightsRequest
 from .accounts import require_account_access, require_account_owned_by
-from .common import collection_response
 
 
 def _responses(rows: list[SignalDefinition]) -> list[SignalDefinitionResponse]:

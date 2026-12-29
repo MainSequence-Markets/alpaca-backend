@@ -5,11 +5,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Body, Query
-
-from ..errors import api_http_error, not_found
-from ..identity import acting_owner
-from ..schemas import (
-    BarConfigurationCreateRequest,
+from ms_markets_connectors.contracts.resources import (
     BarConfigurationResolutionResponse,
     BarConfigurationResolveRequest,
     BarConfigurationResponse,
@@ -19,6 +15,15 @@ from ..schemas import (
     ResourceCollection,
     ResourceDiscoveryResponse,
 )
+from ms_markets_connectors.fastapi.resources import (
+    resource_discovery,
+    validate_ordering,
+    validate_page_window,
+)
+
+from ..errors import api_http_error, not_found
+from ..identity import acting_owner
+from ..schemas import BarConfigurationCreateRequest
 from ..services.bar_configurations import (
     create_configuration,
     delete_configuration,
@@ -28,7 +33,6 @@ from ..services.bar_configurations import (
     submit_configuration_update,
     update_configuration,
 )
-from ..services.common import resource_discovery, validate_ordering, validate_page_window
 
 router = APIRouter(prefix="/v1/market-data/bar-configurations", tags=["Market Data"])
 

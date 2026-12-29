@@ -11,6 +11,15 @@ from __future__ import annotations
 
 from typing import Any
 
+from ms_markets_connectors.contracts.resources import (
+    BarConfigurationResolutionResponse,
+    BarConfigurationResolveRequest,
+    BarConfigurationResponse,
+    BarConfigurationUpdateAcceptedResponse,
+    BarConfigurationUpdateRequest,
+)
+from ms_markets_connectors.fastapi.resources import collection_response
+
 from alpaca_connectors.account.ownership import AccountOwner
 from alpaca_connectors.market_data import (
     create_bar_configuration,
@@ -22,16 +31,8 @@ from alpaca_connectors.market_data import (
 )
 from alpaca_connectors.operations import launch_alpaca_bars_update
 
-from ..schemas import (
-    BarConfigurationCreateRequest,
-    BarConfigurationResolutionResponse,
-    BarConfigurationResolveRequest,
-    BarConfigurationResponse,
-    BarConfigurationUpdateAcceptedResponse,
-    BarConfigurationUpdateRequest,
-)
+from ..schemas import BarConfigurationCreateRequest
 from .accounts import require_owner_may_configure_account
-from .common import collection_response
 
 
 def _configuration_response(row: object) -> BarConfigurationResponse:

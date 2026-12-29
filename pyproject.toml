@@ -4,14 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alpaca-connectors"
-version = "0.1.41"
+version = "0.1.42"
 readme = "README.md"
 license = "LicenseRef-PolyForm-Shield-1.0.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "ms-markets-connectors[fastapi,portfolios]>=0.1.0,<0.2",
+    "mainsequence-command-center[fastapi]>=0.1.0,<0.2",
     # Keep compatible ranges here and let uv.lock capture the reproducible environment.
-    "ms-markets>=6.6.0",
+    "ms-markets[portfolios]>=6.6.3",
     "mainsequence[mcp]>=9.0.54,<10",
     "mainsequence-metatable>=0.1.97,<0.2",
     # 0.45.0 is the first release whose asset model knows the TXSE exchange.
@@ -92,3 +94,7 @@ dev = [
     "pytest>=9.1.1",
     "ruff>=0.16.5",
 ]
+
+# The verified release wheel supplies the same package until PyPI trusted publishing is active.
+[tool.uv.sources]
+ms-markets-connectors = { url = "https://github.com/MainSequence-Markets/ms-markets-connectors/releases/download/v0.1.0/ms_markets_connectors-0.1.0-py3-none-any.whl" }

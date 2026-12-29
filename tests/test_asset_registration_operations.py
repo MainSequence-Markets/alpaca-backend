@@ -8,7 +8,6 @@ from unittest.mock import patch
 from requests import ConnectionError as RequestsConnectionError
 
 from alpaca_connectors.api.app.schemas import (
-    AssetRegistrationDiscoveryResponse,
     AssetRegistrationRequest,
 )
 from alpaca_connectors.api.app.services.assets import (

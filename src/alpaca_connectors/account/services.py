@@ -38,7 +38,6 @@ from alpaca_connectors.account.ownership import (
     OWNER_USER_COLUMN,
     AccountInUseError,
     AccountOwner,
-    is_claim_by_external_person,
     require_owner_may_register,
 )
 from alpaca_connectors.account.provider_account_details import (
@@ -554,35 +553,32 @@ def register_alpaca_account(
     )
     status = (_enum_str(getattr(account_model, "status", None)) or "").upper()
 
-    existing = _existing_registration(context, unique_identifier)
-    if owner is not None:
-        require_owner_may_register(existing, owner)
-    if is_claim_by_external_person(existing, owner) and _claimed_account_in_use(
-        existing, unique_identifier
-    ):
-        raise AccountInUseError()
+    from ms_markets_connectors.services.registration import register_snapshot
 
-    holdings = resolve_account_registration_holdings(
-        trading_client=trading_client,
-        positions=snapshot.positions,
-        cash=getattr(account_model, "cash", None),
-        cash_asset_identifier=cash_asset_identifier,
+    existing = _existing_registration(context, unique_identifier)
+    account, holdings = register_snapshot(
+        existing=existing,
+        owner=owner,
+        identifier=unique_identifier,
+        check_owner=require_owner_may_register,
+        in_use=_claimed_account_in_use,
+        conflict=AccountInUseError,
+        resolve=lambda: resolve_account_registration_holdings(
+            trading_client=trading_client,
+            positions=snapshot.positions,
+            cash=getattr(account_model, "cash", None),
+            cash_asset_identifier=cash_asset_identifier,
+        ),
+        account_values={
+            "unique_identifier": unique_identifier,
+            "account_name": account_name or unique_identifier,
+            "is_paper": paper,
+            "account_is_active": status == "ACTIVE",
+        },
+        register=register_account_holdings,
+        upsert_empty=Account.upsert,
+        observed_at=when,
     )
-    account_values = {
-        "unique_identifier": unique_identifier,
-        "account_name": account_name or unique_identifier,
-        "is_paper": paper,
-        "account_is_active": status == "ACTIVE",
-    }
-    if holdings.positions:
-        registered = register_account_holdings(
-            account=account_values, holdings=holdings, holdings_date=when
-        )
-        account = registered.account
-    else:
-        # Markets registers an account with at least one position; one that holds nothing, not
-        # even cash, is written alone and gets no holdings snapshot.
-        account = Account.upsert(**account_values)
 
     # Detail sidecar row: metadata + current financials + the sealed keys.
     detail_values = build_account_detail_values(

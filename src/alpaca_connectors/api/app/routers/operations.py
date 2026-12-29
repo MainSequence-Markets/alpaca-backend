@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from fastapi import APIRouter
+from ms_markets_connectors.contracts.account_sync import (
+    AccountSyncOperation as AccountSyncOperationResponse,
+)
+from ms_markets_connectors.contracts.resources import JobRunStatusResponse
 
 from ..errors import api_http_error, not_found
 from ..identity import acting_owner
-from ..schemas import AccountSyncOperationResponse, JobRunStatusResponse
 from ..services.account_sync import get_sync_operation
 from ..services.operations import get_job_run
 

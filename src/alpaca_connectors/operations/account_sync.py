@@ -3,7 +3,7 @@
 `POST /v1/accounts/{account_uid}/actions/sync` reads the Alpaca account with its stored keys,
 publishes one `AccountHoldingsSet` into ms-markets, sizes the account's target and allocates the
 snapshot to the account's funds (ADR 0023). Each call is one row here, in the shape of
-`msm.api.http.ObservableOperation`, so `GET /v1/operations/{operation_uid}` can answer it again,
+`mainsequence_command_center.ObservableOperation`, so `GET /v1/operations/{operation_uid}` can answer it again,
 from any API process, to the owner it ran for. The owner is the acting owner of ADR 0019. A row
 holds identifiers, counts and a public error, never a key value.
 """
@@ -15,8 +15,17 @@ import uuid
 from collections.abc import Mapping
 from typing import Any, ClassVar
 
+from mainsequence_command_center import OperationError, OperationStatus, OperationStep
+from ms_markets_connectors.contracts.account_sync import ACCOUNT_SYNC_ACTION
+from ms_markets_connectors.operations.steps import finished_steps as _finished_steps
+from ms_markets_connectors.services.sync import (
+    ALLOCATE_STEP,
+    CAPTURE_STEP,
+    DEFERRED_MESSAGE,
+    NO_TARGET_MESSAGE,
+    SIZE_STEP,
+)
 from msm.api.base import MarketsMetaTableRow
-from msm.api.http import OperationError, OperationStatus, OperationStep
 from msm.base import markets_table_args, new_markets_uid
 from pydantic import ConfigDict
 from sqlalchemy import JSON, DateTime, Index, String
@@ -27,21 +36,11 @@ from alpaca_connectors.account.ownership import AccountOwner
 from alpaca_connectors.base import ProjectBase
 from alpaca_connectors.metatables import AlpacaMarketsMetaTableMixin, ProjectStorageNameMixin
 
-ACCOUNT_SYNC_ACTION = "account_sync"
-CAPTURE_STEP = "capture_holdings"
-SIZE_STEP = "size_targets"
-ALLOCATE_STEP = "allocate_funds"
 ACCOUNT_SYNC_STEPS: tuple[tuple[str, str], ...] = (
     (CAPTURE_STEP, "Read the Alpaca account and publish its holdings"),
     (SIZE_STEP, "Size the account's target into units"),
     (ALLOCATE_STEP, "Allocate the holdings to the account's funds"),
 )
-NO_TARGET_MESSAGE = "Not run: the account has no target, or the capture published no snapshot."
-DEFERRED_MESSAGE = (
-    "Deferred: a portfolio of the account target has not had its first rebalance; the result's "
-    "allocation_deferred says which and when."
-)
-
 UTC = dt.timezone.utc
 
 # Each step's start and end, by step key, as the sync measured them.
@@ -286,51 +285,6 @@ def start_account_sync_operation(
     )
 
 
-def _finished_steps(
-    operation: AccountSyncOperation,
-    *,
-    failed_step: str | None,
-    skipped: tuple[str, ...],
-    message: str | None,
-    now: dt.datetime,
-    skipped_message: str = NO_TARGET_MESSAGE,
-    times: StepTimes | None = None,
-) -> list[dict[str, Any]]:
-    """Every step in its terminal state.
-
-    The sync runs inside one request and is written when it ends. Steps before the failed one
-    succeeded, the failed one carries the error's message, and the ones after it did not run.
-    Without a failure every step succeeded, except the ones named in ``skipped``, which carry
-    ``skipped_message``.
-
-    ``times`` holds the start and end of each step that ran, as the sync measured them (issue
-    #46). A step it does not name runs from its recorded start, or ``now``, to ``now``.
-    """
-    times = times or {}
-    finished: list[dict[str, Any]] = []
-    failed_seen = False
-    for step in operation.steps:
-        item = step.model_dump(mode="json")
-        if item["key"] == failed_step:
-            failed_seen = True
-            item.update(status="failed", message=message)
-        elif failed_seen:
-            item.update(status="skipped", message="Not run because a previous step failed.")
-        elif item["key"] in skipped:
-            item.update(status="skipped", message=skipped_message)
-        else:
-            item.update(status="succeeded", message=None)
-        item["started_at"] = item.get("started_at") or now.isoformat()
-        item["completed_at"] = now.isoformat()
-        if item["status"] == "skipped":
-            item["started_at"] = None
-        elif item["key"] in times:
-            started, completed = times[item["key"]]
-            item["started_at"], item["completed_at"] = started.isoformat(), completed.isoformat()
-        finished.append(item)
-    return finished
-
-
 def succeed_account_sync_operation(
     operation: AccountSyncOperation,
     *,
@@ -380,6 +334,7 @@ def fail_account_sync_operation(
             "current_step": failed_step,
             "steps": _finished_steps(
                 operation,
+                skipped_message=NO_TARGET_MESSAGE,
                 failed_step=failed_step,
                 skipped=(),
                 message=error.message,

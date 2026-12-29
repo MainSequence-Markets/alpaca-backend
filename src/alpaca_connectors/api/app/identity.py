@@ -25,7 +25,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import HTTPException
-from msm.api.http import api_error
+from mainsequence_command_center.fastapi import api_error
 from opentelemetry import baggage
 
 from alpaca_connectors.account.ownership import AccountOwner

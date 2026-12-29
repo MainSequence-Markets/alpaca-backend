@@ -5,9 +5,9 @@ from __future__ import annotations
 import logging
 
 from fastapi import HTTPException
-from msm.api.http import api_error
-from msm.api.http import api_http_error as markets_api_http_error
-from msm.api.http import not_found as not_found
+from mainsequence_command_center.fastapi import api_error
+from mainsequence_command_center.fastapi import api_http_error as markets_api_http_error
+from mainsequence_command_center.fastapi import not_found as not_found
 from pydantic import ValidationError
 
 from alpaca_connectors.account.credentials import (
@@ -223,7 +223,9 @@ def api_http_error(exc: Exception) -> HTTPException:
             f": {refusal}" if refusal else "",
             extra=upstream,
         )
-    return markets_api_http_error(exc)
+    from mainsequence.client.exceptions import ConflictError
+
+    return markets_api_http_error(exc, conflict_types=(ConflictError,))
 
 
 __all__ = [

@@ -51,6 +51,8 @@
   - [0030 Workloads Get Their Roles Through Their Branch](adrs/0030_workloads_get_their_roles_through_their_branch.md)
   - [0031 Markets Series Are Published, Not Shared](adrs/0031_markets_series_are_published_not_shared.md)
   - [0035 Progress Events On A Long Request](adrs/0035_connector_operation_progress.md)
+  - [0036 Shared broker connector contracts and workflows](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/main/docs/adrs/0036_ms_markets_connectors.md)
 - Implementation Records
   - [SDK 8 And ms-markets Migration](implementation_tasks/0001_ms_markets_storage_first_migration.md)
   - [Alpaca Account Storage](implementation_tasks/0002_alpaca_account_module.md)
+  - [ms-markets-connectors implementation plan](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/main/docs/implementation_tasks/0036_ms_markets_connectors.md)
