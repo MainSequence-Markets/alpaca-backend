@@ -14,7 +14,8 @@ agent session; every command below is run by the person the step names.
 |---|---|
 | Asset types, assets, OpenFIGI details compiled as SQL on Markets tables | `AssetType`/`Asset`/`OpenFigiDetails.upsert_many` and batched `filter` row calls |
 | Asset snapshots and holdings written by in-process ms-markets updaters | `AssetSnapshots.publish`, `AccountHoldingsSnapshots.publish`/`get_many` |
-| Account registration and holdings sync: asset type, asset and account upserts, `AssetSnapshots.publish`, the `USD` Asset ensured, `AccountHoldingsSnapshots.publish` | one `registerAccount` call (`POST /api/v1/account/registration/`, ms-markets 3.4.0, ADR 0051) |
+| Zero cash and no positions | `Account.upsert` on registration, then `AccountHoldingsSet.create` when absent. Verify the exact set with `AccountHoldingsSet.filter` and `AccountHoldingsSnapshots.get`. |
+| Nonempty account registration and holdings sync: asset type, asset and account upserts, `AssetSnapshots.publish`, the `USD` Asset ensured, `AccountHoldingsSnapshots.publish` | one `registerAccount` call (`POST /api/v1/account/registration/`, ms-markets 3.4.0, ADR 0051) |
 | No target read and no fund allocation | the account sync reads the account's target and plans and allocates each snapshot it publishes: `getAccountTargetPositions`, `planAccountVirtualFunds` and `allocateAccountVirtualFunds` (ms-markets 3.7.0, ADR 0054; [ADR 0023](../adrs/0023_account_sync_sizes_and_allocates_funds.md)) |
 | Registration listing joined `AccountTable` | pages `alpaca_connectors__acct_alpaca` (revision 0019 adds the account name and active flag) and reads the page's Accounts in one batch |
 | Signal weights, portfolio values, weights, rebalance state, calendar events, orders, trades in `ms_markets__*` | `alpaca_connectors__<contract>__main` instances (revision 0020) |

@@ -1,4 +1,4 @@
-"""Registration and holdings sync each make one ``registerAccount`` call (ms-markets ADR 0051).
+"""Nonempty registration and holdings sync each make one ``registerAccount`` call (ms-markets ADR 0051).
 
 ``MarketsDouble`` stands in for the Markets API: ``msm.api`` row calls reach it as ms-markets'
 remote backend and ``registerAccount`` through that backend's client, so every Markets call is
@@ -34,6 +34,7 @@ from alpaca_connectors.holdings.services import (
     AccountHoldingsRegistryError,
     AccountRegistrationConflictError,
     capture_alpaca_account_holdings,
+    list_account_holdings,
 )
 
 UNIQUE_IDENTIFIER = "010203ABCD__ALPACA_PAPER"
@@ -79,6 +80,7 @@ class MarketsDouble:
         from msm.api.accounts import Account
 
         self.calls: list[str] = []
+        self.empty_set: dict[str, Any] | None = None
         self.requests: list[Any] = []
         self.conflict = conflict
         self.asset_uids: dict[str, uuid.UUID] = {}
@@ -96,6 +98,15 @@ class MarketsDouble:
 
     def call(self, resource: str, operation: str, arguments: Any) -> Any:
         self.calls.append(f"{resource}.{operation}")
+        if (resource, operation) == ("account-holdings-set", "filter"):
+            return [self.empty_set] if self.empty_set else []
+        if (resource, operation) == ("account-holdings-set", "create"):
+            self.empty_set = dict(uid=str(uuid.uuid4()), **arguments)
+            return self.empty_set
+        if (resource, operation) == ("account-holdings", "get"):
+            return {"holdings_set_uid": None, "holdings_date": None, "holdings": []}
+        if (resource, operation) == ("account-holdings", "get_many"):
+            return []
         if (resource, operation) == ("account", "get_by_uid"):
             return self.account.model_dump(mode="json")
         if (resource, operation) == ("calendar", "filter"):
@@ -325,8 +336,8 @@ def test_the_call_carries_the_account_every_new_held_asset_cash_and_the_position
     }
     assert request.cash_currency == "USD"
     assert request.holdings_date == WHEN
-    # A holdings publish always replaced a snapshot at the same time; registration still does.
-    assert request.overwrite is True
+    # Never overwrite an observation another capture has already published.
+    assert request.overwrite is False
     positions = {position.asset_identifier: position for position in request.positions}
     assert (positions[AAPL].quantity, positions[AAPL].direction) == (Decimal("10"), 1)
     assert (positions[SPY].quantity, positions[SPY].direction) == (Decimal("3"), -1)
@@ -378,7 +389,15 @@ def test_the_response_is_built_from_what_was_written(markets, own_tables) -> Non
     assert {"api_key", "secret_key"}.isdisjoint(result.registration)
 
 
-def test_an_account_that_holds_nothing_is_written_alone(markets, own_tables) -> None:
+def test_incomplete_alpaca_positions_cannot_register_a_flat_account(markets, own_tables):
+    client = _client(cash="0")
+    with patch.object(client, "get_all_positions", return_value={}):
+        with pytest.raises(TypeError, match="complete list of positions"):
+            _register(client)
+    assert markets.calls == []
+
+
+def test_registration_and_capture_agree_on_a_flat_account(markets, own_tables) -> None:
     from msm.api.accounts import Account
 
     with patch.object(Account, "upsert", return_value=markets.account) as upsert:
@@ -392,6 +411,15 @@ def test_an_account_that_holds_nothing_is_written_alone(markets, own_tables) -> 
     )
     assert markets.requests == []
     assert result.holdings_rows == 0
+    assert markets.empty_set is not None
+    _known_account(own_tables)
+    capture = capture_alpaca_account_holdings(
+        ACCOUNT_UID, snapshot_time=WHEN, client=_client(cash="0")
+    )
+    assert capture.holdings_set_uid == markets.empty_set["uid"]
+    assert capture.time_index == WHEN and capture.holdings_rows == 0
+    assert markets.calls.count("account-holdings-set.create") == 1
+    assert list_account_holdings(ACCOUNT_UID, latest_only=True) == ([], 0)
 
 
 # ------------------------------------------------------------------------------------------------

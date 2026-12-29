@@ -462,8 +462,9 @@ yet, one asset each, and never reads Alpaca's whole asset list
 account=<uid>`, with each step's duration in seconds and the seconds spent in Alpaca calls, so the
 time outside Markets and MetaTables can be read from the log.
 
-The connector writes no target and trades no delta. An account with no target, and a capture
-that published no snapshot, end after `capture_holdings` with the two other steps `skipped`.
+The connector writes no target and trades no delta. An account with no target ends after
+`capture_holdings` with the two other steps `skipped`. A complete report of zero cash and
+no positions returns a dated `holdings_set_uid` with zero rows. Sync still evaluates the target.
 
 So does a target whose portfolios without weights only wait for their first rebalance
 ([issue #48](https://github.com/MainSequence-Markets/alpaca-backend/issues/48)): its first

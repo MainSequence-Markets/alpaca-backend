@@ -107,12 +107,10 @@ the same client (`use_markets_api().client`). The Markets rule in `AGENTS.md` an
 | `size_targets` | Read the account's `PositionSet` in force at `T` and size each of its exposures into units |
 | `allocate_funds` | Allocate with those units in one call |
 
-The two new steps are marked skipped, and the sync ends after `capture_holdings` as it does
-today, when:
-
-- the account has no target; or
-- the capture published no snapshot. That happens when the account holds nothing, not even
-  cash, so there is nothing to allocate.
+**Amendment for `ms-markets-connectors` 0.1.3.** Sync skips sizing and allocation if there
+is no target or a legacy capture returned no set. A complete observation with no positions
+and zero cash now has its own verified holdings set. Sync uses that set for normal target
+processing, so earlier holdings cannot stand in for the empty account.
 
 ### 3. What the sync reads at time `T`
 

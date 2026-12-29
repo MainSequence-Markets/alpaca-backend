@@ -33,7 +33,7 @@ def _normalize_symbol_list(values: list[str] | None) -> list[str] | None:
     return list(dict.fromkeys(normalized)) or None
 
 
-API_VERSION = "0.1.43"
+API_VERSION = "0.1.44"
 
 
 class ProjectConfigurationResponse(BaseModel):

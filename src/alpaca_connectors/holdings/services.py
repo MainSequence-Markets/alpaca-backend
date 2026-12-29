@@ -1,10 +1,9 @@
 """Canonical Alpaca account-holdings capture and query services.
 
 Holdings are Markets data this application publishes into and reads back through the Markets API
-(ms-markets ADR 0047): one ``registerAccount`` call (ms-markets ADR 0051) writes a snapshot together
-with the account and any held asset Markets does not know yet, ``AccountHoldingsSnapshots.get``/
-``get_many`` read snapshots, and ``AccountHoldingsSet.filter``/``count`` select holdings sets. No
-statement reads the Markets holdings tables.
+(ms-markets ADR 0047): ``registerAccount`` writes the account, new assets and nonempty positions.
+A verified zero balance with no positions creates an empty ``AccountHoldingsSet``.
+Reads select the holdings sets first, then fetch their positions in batches.
 """
 
 from __future__ import annotations
@@ -22,6 +21,7 @@ from ms_markets_connectors.services.account_holdings import (
     AccountRegistrationConflictError,
     AccountRegistrationHoldings,
 )
+from ms_markets_connectors.services.holdings import publish_flat
 
 from alpaca_connectors.holdings.account import (
     DEFAULT_CASH_ASSET_IDENTIFIER,
@@ -73,6 +73,7 @@ def register_account_holdings(
         ensure_trading_calendars=ensure_trading_calendars,
         write_asset_details=write_alpaca_asset_details,
         register_account=register_account,
+        overwrite=False,
     )
 
 
@@ -179,6 +180,7 @@ def capture_alpaca_account_holdings(
         start_markets_engine=start_markets_engine,
         provider_resolve_account_registration_holdings=resolve_account_registration_holdings,
         provider_register_account_holdings=register_account_holdings,
+        publish_flat=publish_flat,
         venue=VENUE,
     )
 

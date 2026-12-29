@@ -1,7 +1,7 @@
 {
   "name": "Alpaca Agent",
   "description": "Operates this repository's supported Alpaca asset, account, holdings, market-data, rebalance, and analytical portfolio workflows through verified project tools.",
-  "version": "0.1.43",
+  "version": "0.1.44",
   "capabilities": {
     "extensions": [
       {

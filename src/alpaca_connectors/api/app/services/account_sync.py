@@ -115,9 +115,9 @@ def sync_account(
     not depend on each other run together (issue #46): the operation's record with the keys, and
     the account's target with the capture. A step that fails is the operation's ``failed``
     outcome at that step, not an HTTP error; only a failure to record the operation itself
-    propagates. A snapshot published before a
-    later step failed stays published. An account with no target, or a capture that published no
-    snapshot, ends after the capture with the two other steps skipped. So does a target whose
+    propagates. A snapshot published before a later step failed stays published.
+    A verified empty set follows normal sizing and allocation. An account without a target
+    or a legacy capture without a set skips both steps. So does a target whose
     portfolios without weights only wait for their first rebalance: the sync succeeds, and its
     result's ``allocation_deferred`` names them with their first rebalance (issue #48). Each
     step's own start and end are recorded on the operation's steps, and logged with the time

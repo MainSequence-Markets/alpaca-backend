@@ -64,8 +64,7 @@ alpaca-connectors account register \
   --plan-only
 ```
 
-Register the account, every missing held asset, and the initial holdings snapshot in one Markets
-call (see [Holdings](#holdings)):
+Register the account, every missing held asset, and the initial holdings snapshot (see [Holdings](#holdings)):
 
 ```bash
 alpaca-connectors account register \
@@ -134,7 +133,13 @@ failing the read. If a position lacks a valid Alpaca UUID, Alpaca cannot return 
 or Alpaca returns a conflicting identity, the operation reports the affected symbol and identifiers
 and writes nothing.
 
-Registration and capture then write to Markets in one ms-markets `registerAccount` call
+When Alpaca reports zero cash and no positions, registration upserts the Account and
+the shared connector creates a dated `AccountHoldingsSet` with zero rows. Capture uses the same
+publisher. It verifies the set by account and exact observation time. The latest view then shows
+an empty account while older snapshots remain in history. A missing cash value or invalid
+positions response fails the operation. Neither can establish that the account is empty.
+
+For cash or positions, registration and capture write to Markets in one `registerAccount` call
 (`POST /api/v1/account/registration/`, ms-markets ADR 0051), one Markets transaction that:
 
 - creates each new held asset, with its asset type and trading calendar, and writes its asset
@@ -145,16 +150,16 @@ Registration and capture then write to Markets in one ms-markets `registerAccoun
   missing (no Alpaca asset-detail row and no currency-pair `CurrencySpot` record);
 - creates the Account or changes only its differing fields; a capture sends the Account's current
   name and no flags, so it leaves the Account as it is;
-- writes the holdings set, replacing a snapshot at the same time, as a holdings publish always did.
+- writes the holdings set with `overwrite=false`. A conflicting snapshot at the same time fails.
 
 This project's own rows follow the call: an `AlpacaAssetDetails` row for each new held asset,
 keyed by the uid Markets answered, and, for a registration, the account's details row. The trading
 calendars are checked only when a new asset names one, once per process
-([ADR 0026](../adrs/0026_assets_are_registered_with_their_trading_calendar.md)). A registration of
-a known account whose held assets are all described therefore makes one Markets call
+([ADR 0026](../adrs/0026_assets_are_registered_with_their_trading_calendar.md)). Registration of
+a nonempty account whose held assets are all described therefore makes one Markets call
 (`registerAccount`), asks Alpaca about no asset and, on this project's tables, reads the account's
 details row and which held assets have detail rows, and writes the account's details row. A
-capture makes two Markets calls (the Account read and `registerAccount`) and the same two reads. The API answers a registration from what it wrote,
+nonempty capture makes two Markets calls (the Account read and `registerAccount`) and the same two reads. The API answers a registration from what it wrote,
 without reading it back. A dry run reports which assets and whether the `USD` Asset would be
 created, and writes nothing. OpenFIGI enrichment is optional. There is no option to skip or relax
 initial holdings capture.
