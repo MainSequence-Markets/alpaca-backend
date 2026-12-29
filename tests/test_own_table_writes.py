@@ -11,7 +11,6 @@ from sqlalchemy.dialects import postgresql, sqlite
 
 from alpaca_connectors.portfolios import configurations
 from alpaca_connectors.portfolios.configurations import (
-    STATEMENT_LIST_LIMIT,
     AlpacaPortfolioConfigurationTable,
     EndedPortfolioTable,
     OwnTableWrites,
@@ -110,30 +109,3 @@ def test_a_create_inserts_its_configuration_then_its_own_bars(dialect: str) -> N
         ("insert", "AlpacaPortfolioConfigurationTable"),
         ("insert", "AlpacaBarsConfigurationTable"),
     ]
-
-
-def test_nothing_to_write_sends_nothing() -> None:
-    assert _sent(OwnTableWrites()) == []
-
-
-def test_a_list_longer_than_a_transaction_holds_goes_as_several_in_order() -> None:
-    writes = OwnTableWrites()
-    for index in range(STATEMENT_LIST_LIMIT + 3):
-        writes.delete_in(AlpacaPortfolioConfigurationTable, "uid", [uuid.UUID(int=index)])
-
-    transactions = _sent(writes)
-
-    assert [len(statements) for statements in transactions] == [STATEMENT_LIST_LIMIT, 3]
-
-
-def test_extend_adds_the_other_writes_after_these() -> None:
-    first = OwnTableWrites().delete_in(AlpacaPortfolioConfigurationTable, "uid", ["a"])
-    second = OwnTableWrites().delete_in(EndedPortfolioTable, "portfolio_uid", ["b"])
-
-    first.extend(second)
-
-    assert [table for _, table, _, _ in first.entries] == [
-        "AlpacaPortfolioConfigurationTable",
-        "EndedPortfolioTable",
-    ]
-    assert len(first) == 2

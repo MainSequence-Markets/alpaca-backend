@@ -14,40 +14,9 @@ from alpaca_connectors.api.app.services.assets import (
     build_asset_registration_discovery,
     run_asset_registration_operation,
 )
-from alpaca_connectors.operations.asset_registration import (
-    fail_asset_registration_operation,
-    registration_steps,
-)
 
 
 class AssetRegistrationOperationTests(unittest.TestCase):
-    def test_plan_and_execute_steps_match_real_orchestration_boundaries(self) -> None:
-        self.assertEqual(
-            [step["key"] for step in registration_steps("plan")],
-            [
-                "prepare_scope",
-                "resolve_account",
-                "load_alpaca_assets",
-                "resolve_alpaca_identities",
-                "enrich_openfigi_details",
-                "check_existing_assets",
-                "finalize_plan",
-            ],
-        )
-        self.assertEqual(
-            [step["key"] for step in registration_steps("execute")],
-            [
-                "prepare_scope",
-                "resolve_account",
-                "load_alpaca_assets",
-                "resolve_alpaca_identities",
-                "enrich_openfigi_details",
-                "check_existing_assets",
-                "register_assets",
-                "finalize_result",
-            ],
-        )
-
     def test_registration_plan_emits_ordered_step_transitions(self) -> None:
         request = AssetRegistrationRequest(account_uid="account-uid", symbols=["AAPL"])
         plan = SimpleNamespace(
@@ -160,35 +129,6 @@ class AssetRegistrationOperationTests(unittest.TestCase):
                 "retryable": True,
             },
         )
-
-    def test_failed_step_marks_future_steps_skipped(self) -> None:
-        operation = SimpleNamespace(
-            uid="11111111-1111-4111-8111-111111111111", steps=registration_steps("execute")
-        )
-        with (
-            patch(
-                "alpaca_connectors.operations.asset_registration.AssetRegistrationOperation.update",
-                return_value=operation,
-            ) as update_operation,
-        ):
-            fail_asset_registration_operation(
-                operation,
-                step_key="resolve_alpaca_identities",
-                error={
-                    "code": "provider_failure",
-                    "message": "Provider failed.",
-                    "retryable": True,
-                },
-            )
-
-        steps = update_operation.call_args.args[1]["steps"]
-
-        self.assertEqual(steps[3]["status"], "failed")
-        self.assertEqual(steps[3]["message"], "Provider failed.")
-        self.assertEqual(steps[4]["status"], "skipped")
-        self.assertEqual(steps[5]["status"], "skipped")
-        self.assertEqual(steps[6]["status"], "skipped")
-        self.assertEqual(steps[7]["status"], "skipped")
 
     def test_a_run_reads_its_operation_once_and_writes_from_each_answer(self) -> None:
         """Issue #46: one read, then every progress write starts from the previous answer."""

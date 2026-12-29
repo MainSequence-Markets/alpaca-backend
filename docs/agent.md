@@ -140,8 +140,7 @@ application call, and since 2.0.30 it names the turn's session in
   ([ADR 0019](adrs/0019_account_owners_vouched_for_by_trusted_applications.md)), so a person of a
   gateway application cannot be named through the Agent. A call the Agent makes as itself acts
   for the Agent, which is not on the vouching allow-list.
-  `tests/test_account_ownership.py::test_a_requester_bound_call_ignores_the_context` covers the
-  first case.
+  The [shared requester identity test](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/development/conformance/test_ownership.py) covers the first case.
 - No route reads the session header.
 - Since TAU 3.0.4 the Agent's request, turn and each tool call are spans of the caller's trace, so
   the API's log lines for a tool call share the Agent's trace id (Main Sequence ADR 0042).

@@ -14,15 +14,11 @@ from alpaca_connectors.portfolios.configurations import (
     AlpacaPortfolioConfiguration,
     AlpacaPortfolioConfigurationTable,
     PortfolioRebalanceConfiguration,
-    normalize_rebalance_strategy,
-    update_portfolio_configuration,
 )
 from alpaca_connectors.portfolios.execution import (
-    PortfolioPreflight,
     PortfolioRunPlan,
     ResolvedPortfolioConfiguration,
     execute_portfolio_configuration,
-    preflight_portfolio_configuration,
     resolve_portfolio_configuration,
 )
 from alpaca_connectors.portfolios.signal_observations import (
@@ -155,79 +151,6 @@ def test_portfolio_configuration_owns_calculation_fields_and_the_scheduled_flag(
     assert columns.owner_user_uid.nullable is False
 
 
-def test_rebalance_accepts_only_calendar_event_signal() -> None:
-    assert normalize_rebalance_strategy("CALENDAR_EVENT_SIGNAL") == "calendar_event_signal"
-    with pytest.raises(ValueError, match="calendar_event_signal"):
-        normalize_rebalance_strategy("time_weighted")
-
-
-def test_pausing_a_portfolio_writes_only_the_scheduled_flag() -> None:
-    with (
-        patch.object(
-            configurations, "get_portfolio_configuration", return_value=portfolio_configuration()
-        ),
-        patch.object(configurations, "validate_portfolio_references") as validate,
-        patch.object(configurations, "update_portfolio_configuration_row") as update_row,
-    ):
-        update_portfolio_configuration(CONFIGURATION_UID, scheduled=False)
-
-    # A disabled bars configuration must not stop a portfolio from being paused.
-    validate.assert_not_called()
-    update_row.assert_called_once_with(CONFIGURATION_UID, values={"scheduled": False})
-
-
-def test_calculation_updates_still_validate_their_references() -> None:
-    with (
-        patch.object(
-            configurations, "get_portfolio_configuration", return_value=portfolio_configuration()
-        ),
-        patch.object(
-            configurations,
-            "validate_portfolio_references",
-            side_effect=ValueError("Bars configuration x is disabled."),
-        ) as validate,
-        patch.object(configurations, "update_portfolio_configuration_row") as update_row,
-        pytest.raises(ValueError, match="is disabled"),
-    ):
-        update_portfolio_configuration(CONFIGURATION_UID, commission_fee=0.0, scheduled=True)
-
-    validate.assert_called_once()
-    update_row.assert_not_called()
-
-
-def test_preflight_reports_resolution_blockers_without_writing() -> None:
-    row = portfolio_configuration()
-    with (
-        patch.object(execution, "get_portfolio_configuration", return_value=row) as read,
-        patch.object(
-            execution,
-            "_resolve_inputs",
-            return_value={
-                str(CONFIGURATION_UID): ValueError("Signal x has no published observations.")
-            },
-        ) as resolve,
-    ):
-        blocked = preflight_portfolio_configuration(CONFIGURATION_UID)
-    with (
-        patch.object(execution, "get_portfolio_configuration", return_value=row),
-        patch.object(
-            execution, "_resolve_inputs", return_value={str(CONFIGURATION_UID): object()}
-        ) as resolve_allowed,
-    ):
-        allowed = preflight_portfolio_configuration(CONFIGURATION_UID)
-
-    # The configuration is read once, and its inputs resolved from that row.
-    read.assert_called_once_with(CONFIGURATION_UID)
-    resolve.assert_called_once_with([row], held=None)
-    resolve_allowed.assert_called_once_with([row], held=None)
-    assert blocked == PortfolioPreflight(
-        configuration_uid=str(CONFIGURATION_UID),
-        blockers=("Signal x has no published observations.",),
-    )
-    assert not blocked.allowed
-    assert allowed.allowed
-
-
 def _input_reads(rows, *, bounds, rebalance=None, own_bars=None):
     """Replace each batch read of a preflight; answer the recorder of their calls."""
     reads = Mock()
@@ -344,37 +267,6 @@ def test_held_inputs_are_not_read_again() -> None:
     ):
         assert read.call_args.args[0] in ([], ()) or not list(read.call_args.args[0])
     reads.sources.assert_called_once()
-
-
-def test_a_configuration_row_update_is_one_statement() -> None:
-    # No read first (issue #46): the update's RETURNING row answers, and none means none exists.
-    row = portfolio_configuration()
-    with (
-        patch.object(configurations, "_start_runtime"),
-        patch.object(AlpacaPortfolioConfiguration, "get_by_uid") as read,
-        patch.object(AlpacaPortfolioConfiguration, "update", return_value=row) as update,
-    ):
-        assert (
-            configurations.update_portfolio_configuration_row(
-                CONFIGURATION_UID, values={"scheduled": False}
-            )
-            is row
-        )
-        update.side_effect = LookupError("no row")
-        with pytest.raises(LookupError, match=f"Portfolio configuration {CONFIGURATION_UID}"):
-            configurations.update_portfolio_configuration_row(
-                CONFIGURATION_UID, values={"scheduled": False}
-            )
-    read.assert_not_called()
-    assert update.call_args.args[1]["scheduled"] is False
-
-
-def test_preflight_of_a_missing_configuration_is_not_found() -> None:
-    with (
-        patch.object(execution, "get_portfolio_configuration", return_value=None),
-        pytest.raises(LookupError, match="does not exist"),
-    ):
-        preflight_portfolio_configuration(CONFIGURATION_UID)
 
 
 def test_portfolio_resolution_uses_published_signal_and_selected_bars_profile() -> None:
@@ -718,13 +610,6 @@ def test_ms_markets_refuses_a_calendar_rule_without_both_session_events() -> Non
             calendar_identifier="NYSE",
             rebalance_event="market_close",
         )
-
-
-def test_both_rebalance_strategies_are_accepted() -> None:
-    assert normalize_rebalance_strategy("immediate_signal") == "immediate_signal"
-    assert normalize_rebalance_strategy("calendar_event_signal") == "calendar_event_signal"
-    with pytest.raises(ValueError, match="calendar_event_signal or immediate_signal"):
-        normalize_rebalance_strategy("time_weighted")
 
 
 def test_the_list_filters_on_the_key_a_create_was_given() -> None:

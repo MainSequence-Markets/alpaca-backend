@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import runpy
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,17 +10,13 @@ import pytest
 
 from alpaca_connectors.migrations.schema_gate import (
     GATED_PROVIDERS,
-    MARKETS_API_GATE,
     MIGRATION_PROVIDERS,
     ProviderSchemaState,
-    SchemaState,
     applied_revisions,
     code_head_revision,
     load_provider,
-    markets_api_state,
     schema_state,
     script_directory,
-    skip_if_schema_behind,
 )
 
 JOBS = Path(__file__).resolve().parents[1] / "src" / "jobs"
@@ -63,87 +58,6 @@ def test_provider_state_compares_database_with_code(applied, behind) -> None:
         ProviderSchemaState(provider=APP, applied=applied, code_head="0037", behind=behind),
     )
     assert state.behind is behind
-
-
-@pytest.mark.parametrize(
-    ("deployed", "behind"),
-    [("2.2.13", True), ("3.0.0", False), ("3.0.0.dev4", False), ("3.1.0", False)],
-)
-def test_a_behind_markets_deployment_blocks_the_run_even_when_ours_is_current(
-    deployed, behind
-) -> None:
-    heads = _heads()
-
-    state = schema_state(
-        read_applied=lambda migration: (heads[APP],),
-        read_markets=lambda: markets_api_state(
-            read_version=lambda: deployed, required=lambda: "3.0.0"
-        ),
-    )
-
-    assert [provider.provider for provider in state.providers] == [MARKETS_API_GATE, APP]
-    assert [provider.behind for provider in state.providers] == [behind, False]
-    assert state.behind is behind
-
-
-def test_the_markets_release_is_read_from_the_markets_api_health_route() -> None:
-    from alpaca_connectors.dependencies import JOB_WAKE_SECONDS
-    from alpaca_connectors.migrations.schema_gate import markets_api_version
-
-    client = MagicMock()
-    # ms-markets-backend's own version is `version`; the ms-markets release is apart.
-    client.request.return_value = {
-        "status": "ok",
-        "service": "apps/v1",
-        "version": "1.1.1",
-        "ms_markets_version": "6.6.1",
-    }
-    with patch("alpaca_connectors.dependencies.markets_client", return_value=client) as found:
-        assert markets_api_version() == "6.6.1"
-
-    # A Job waits out a Markets API that is waking (ADR 0020, decision 5).
-    found.assert_called_once_with(discovery_timeout=JOB_WAKE_SECONDS)
-    client.request.assert_called_once_with("GET", "/health")
-
-
-def test_behind_schema_skips_and_names_the_provider() -> None:
-    messages: list[str] = []
-    state = SchemaState(
-        providers=(
-            ProviderSchemaState(provider=MSM, applied=("x",), code_head="x", behind=False),
-            ProviderSchemaState(provider=APP, applied=("0014",), code_head="0015", behind=True),
-        )
-    )
-
-    assert skip_if_schema_behind("Signal Job", read_state=lambda: state, emit=messages.append)
-    assert f"{APP} at 0014, code at 0015" in messages[0]
-    assert MSM not in messages[0]
-
-
-def test_current_schema_runs_silently() -> None:
-    messages: list[str] = []
-    state = SchemaState(
-        providers=(
-            ProviderSchemaState(provider=APP, applied=("0015",), code_head="0015", behind=False),
-        )
-    )
-
-    assert not skip_if_schema_behind("Signal Job", read_state=lambda: state, emit=messages.append)
-    assert messages == []
-
-
-@pytest.mark.parametrize("registrations", [[], [SimpleNamespace(provisioning_status="reserved")]])
-def test_unfinalized_version_table_means_no_applied_revision(registrations) -> None:
-    import metatables
-
-    with (
-        patch.object(metatables.MetaTable, "filter", return_value=registrations),
-        patch.object(metatables.MetaTable, "execute_operation") as execute,
-    ):
-        assert applied_revisions(load_provider(APP)) == ()
-
-    # A reserved table may not physically exist yet, so it is never queried.
-    execute.assert_not_called()
 
 
 @pytest.mark.parametrize(("reference", "table"), [(APP, "alpaca_connectors__alembic_version")])

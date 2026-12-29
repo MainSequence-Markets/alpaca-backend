@@ -129,29 +129,3 @@ def test_a_portfolio_without_values_keeps_its_metadata(recipes) -> None:
     assert history.observations == ()
     assert history.total_observation_count == 0
     assert history.calendar_name == "US equities"
-
-
-def test_portfolio_history_reports_an_unmaterialized_portfolio(recipes) -> None:
-    portfolio_patch, calendar_patch, metadata_patch = _markets_rows(portfolio_exists=False)
-    with (
-        patch("alpaca_connectors.runtime.start_markets_engine"),
-        patch(
-            "alpaca_connectors.portfolios.execution.portfolio_unique_identifier",
-            return_value="ALPACA_PORTFOLIO__ABC",
-        ),
-        portfolio_patch,
-        calendar_patch,
-        metadata_patch,
-    ):
-        history = read_portfolio_history(configuration_uid="config-uid")
-
-    assert history.materialized is False
-    assert history.observations == ()
-    # No Portfolio, so no values are asked for.
-    assert recipes.calls == []
-
-
-@pytest.mark.parametrize("limit", [0, 5_001, True])
-def test_portfolio_history_rejects_invalid_limits(limit: int) -> None:
-    with pytest.raises(ValueError, match="observation_limit"):
-        read_portfolio_history(configuration_uid="config-uid", observation_limit=limit)

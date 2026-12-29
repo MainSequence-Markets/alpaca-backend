@@ -308,7 +308,8 @@ is added, the vouching caller:
 
 ## Verification
 
-`tests/test_account_ownership.py` calls the API through the SDK's real local request identity,
+The provider's `tests/test_account_ownership.py` and the shared
+[test_ownership.py](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/development/conformance/test_ownership.py) exercise the SDK's local request identity,
 which attaches the `baggage` header once it has verified the caller:
 
 - every row of section 2's table: a listed caller naming a person, without context, through an

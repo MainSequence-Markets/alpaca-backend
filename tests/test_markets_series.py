@@ -1,67 +1,14 @@
-"""Signal weights, portfolio weights and portfolio values are Markets' published series (ADR 0031).
-
-This application reaches them only through the ``markets_api`` composites over the ms-markets
-recipes (ms-markets ADR 0060), faked here at that boundary, and never through a table of its own.
-"""
+"""Enforce the provider storage boundary for published Markets series."""
 
 from __future__ import annotations
 
 import ast
-import datetime as dt
 import functools
 from pathlib import Path
 
-import pandas as pd
-
 SRC = Path(__file__).resolve().parents[1] / "src" / "alpaca_connectors"
-AT = dt.datetime(2026, 11, 18, 21, tzinfo=dt.UTC)
 
 
-def _weights_frame(rows):
-    """``weights_as_of``'s answer: indexed by time, portfolio and asset, a ``weight`` column."""
-    if not rows:
-        return pd.DataFrame()
-    return pd.DataFrame(
-        rows, columns=["time_index", "portfolio_identifier", "asset_identifier", "weight"]
-    ).set_index(["time_index", "portfolio_identifier", "asset_identifier"])
-
-
-def test_the_sync_sizes_with_the_weights_markets_answers(recipes) -> None:
-    from alpaca_connectors.holdings.allocation import read_portfolio_weights
-
-    recipes.answer("weights_as_of", _weights_frame([(AT, "P1", "ALPACA::a", 1.0)]))
-    assert read_portfolio_weights(["P1", "P1", "P2"], at=AT) == {"P1": {"ALPACA::a": 1.0}}
-    assert recipes.calls == [("weights_as_of", {"portfolio_identifiers": ["P1", "P2"], "at": AT})]
-    # Nothing to read, no call.
-    assert read_portfolio_weights([], at=AT) == {}
-    assert len(recipes.calls) == 1
-
-
-def test_an_account_delete_removes_only_the_private_ledger_and_rebalance_state(recipes) -> None:
-    from alpaca_connectors.account.deletion import delete_portfolio_series
-    from alpaca_connectors.instances import (
-        AlpacaPortfolioEventLedgerStorage,
-        AlpacaPortfolioRebalanceStateStorage,
-    )
-
-    recipes.answer("delete_private_series", {})
-    delete_portfolio_series(["ALPACA_PORTFOLIO__A"])
-    # Markets deletes the portfolio's weights and values with the Portfolio (ADR 0031).
-    assert recipes.calls == [
-        (
-            "delete_private_series",
-            {
-                # The ledger first: it and the rebalance state reference the Portfolio.
-                "tables": [AlpacaPortfolioEventLedgerStorage, AlpacaPortfolioRebalanceStateStorage],
-                "portfolios": ["ALPACA_PORTFOLIO__A"],
-            },
-        )
-    ]
-
-
-# ------------------------------------------------------------------------------------------------
-# Nothing else reaches the published series
-# ------------------------------------------------------------------------------------------------
 _RETIRED_INSTANCES = {
     "AlpacaSignalWeightsStorage",
     "AlpacaPortfolioWeightsStorage",

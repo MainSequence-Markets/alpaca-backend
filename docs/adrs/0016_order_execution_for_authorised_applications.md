@@ -157,7 +157,7 @@ already exist here; order placement is the missing step of the same account work
   it the check is skipped with a warning and Alpaca decides.
 - Tests cover a paper-account submit, sync and cancel round trip against a fake Alpaca trading
   client and an in-memory ledger that validates every frame against the ms-markets `OrdersTS` and
-  `TradesTS` storage contracts (`tests/test_execution.py`, `tests/test_orders_api.py`).
+  `TradesTS` storage contracts (`tests/test_execution.py`, [test_orders_api.py](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/development/conformance/test_orders_api.py)).
 
 ## Code
 

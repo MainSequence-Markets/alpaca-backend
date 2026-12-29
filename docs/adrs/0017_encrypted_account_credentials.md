@@ -188,7 +188,7 @@ only the transition's code is gone.
   a missing or unreadable Secret fails closed naming the Secret; a non-envelope value is refused;
   imports read Secrets by exact name and keep no name.
 - `tests/test_account_services.py`, `test_api_app.py`, `test_cli.py`,
-  `test_account_key_requests.py`: registration, rotation, import, removal, responses, OpenAPI
+  [test_account_key_requests.py](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/development/conformance/test_account_key_requests.py): registration, rotation, import, removal, responses, OpenAPI
   and CLI output carry no key value and no Secret column.
 - `tests/test_account_credential_migration.py`: dry run, execution, fingerprint mismatch,
   missing Secret, rerun after a failed deletion, and the Job launcher's schema gate.

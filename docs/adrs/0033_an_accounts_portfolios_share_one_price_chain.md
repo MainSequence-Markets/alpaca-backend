@@ -257,7 +257,7 @@ rebuild them (ms-markets ADR 0067). Running nodes in node Jobs is not decided he
 ## Verification
 
 Done with the implementation (`tests/test_account_price_chain.py`, `tests/test_provided_weights.py`,
-`tests/test_portfolio_configurations.py`, `tests/test_portfolio_ticks.py`): two portfolios of one
+`tests/test_portfolio_configurations.py`, [test_portfolio_ticks.py](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/development/conformance/test_portfolio_ticks.py)): two portfolios of one
 account make 7 nodes, and every one passes `node_arguments` and rebuilds with its hash, offline.
 Not done: the lifecycle check against a deployed release, which needs this release pushed. The
 items:

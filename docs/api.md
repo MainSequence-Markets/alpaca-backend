@@ -813,7 +813,7 @@ What the application must keep is the context on every thread that does a reques
   when the request carried `mainsequence.` baggage (tdag-django ADR-0057, decision 3); without
   baggage the run starts its own trace, whatever the `traceparent`.
 
-`tests/test_trace_context.py` sends a request with both headers, as a local and as a hosted caller,
+[test_trace_context.py](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/development/conformance/test_trace_context.py) sends a request with both headers, as a local and as a hosted caller,
 over REST and over MCP. It checks that the Markets call ms-markets' own client sends is a child span
 of that trace with that baggage, including calls made together. It also checks a background task.
 

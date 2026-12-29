@@ -147,7 +147,7 @@ sequenceDiagram
   only the first Markets discovery of a process is bounded by the caller's deadline.
 - A scheduled run that wakes both releases can spend up to ten minutes in its gate before it fails,
   inside the Jobs' 3600 s limit. Its targets start minutes after the dispatcher and find the
-  releases serving. `tests/test_dependency_starts.py` runs ms-markets' own discovery against a
+  releases serving. [test_dependency_starts.py](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/development/conformance/test_dependency_starts.py) runs ms-markets' own discovery against a
   Markets API that wakes after 60 s: `MarketsClient.from_environment` gives up at 30 s, and a Job's
   client is found. The same tests check that the gate passes the budget to both releases and that
   nothing after the gate keeps it.

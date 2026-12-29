@@ -11,6 +11,16 @@ for the v1 contract, typed client, workflow decisions, bounded Markets access, C
 schema helpers. The provider owns authorization, credentials, venue rules, storage, Jobs, and
 order placement. See the [migration guide](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/main/docs/migration.md).
 
+The [shared connector suite](https://github.com/MainSequence-Markets/ms-markets-connectors/tree/development/conformance) checks request identity, HTTP and MCP behavior,
+Job dispatch and portfolio workflows against each installed provider. Keep tests here for
+Alpaca decisions such as stock sessions, external Secret imports and 252-day annualization,
+as well as migrations, workflow declarations and the venue adapter. From this checkout,
+run the common suite with the provider's virtual environment and a sibling library checkout.
+
+```sh
+.venv/bin/python -I -m pytest -q -o pythonpath= ../ms-markets-connectors/conformance
+```
+
 An order batch reserves its client IDs before placement. Reuse the same batch and terms
 to reconcile an interrupted response. If the broker cannot confirm a pending order,
 investigate that order before taking further action. Never retry under a new ID.
