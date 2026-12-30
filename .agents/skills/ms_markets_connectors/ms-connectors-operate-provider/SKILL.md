@@ -3,7 +3,12 @@ name: ms-connectors-operate-provider
 description: Package, deploy and operate a read-only or trading connector in a Main Sequence CodeRepository. Use for API entry points, schema readiness, workflow Jobs, access grants, incident recovery and release acceptance.
 ---
 
-# Operate a connector from its installed wheel
+# Operate a connector
+
+For an authorized Production deployment, use the
+[hosted release checks](references/production.md) for branch selection,
+the exact image, workload authentication and account readback. Keep the
+synthetic position tests below in disposable environments.
 
 ## Make the release reproducible
 
@@ -47,7 +52,7 @@ Run [the offline readiness exercise](references/readiness.py).
    branch, namespace, secret and Job each needs. Keep trading off for a reader.
    Never add a signing dependency or execution tool to prove deployment.
 
-## Exercise and recover
+## Exercise in staging and recover
 
 1. [Verify the staging release](../ms-connectors-markets-runtime/SKILL.md).
    Inspect the actual calendar, collateral and underlying index. A fresh

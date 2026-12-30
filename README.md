@@ -6,14 +6,16 @@ ms-markets.
 
 ## Shared connector library
 
-The [shared workflows](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/v0.1.3/docs/implementation_tasks/0036_ms_markets_connectors.md#shared-workflows-in-the-012-development-series)
+Read `GET /v1/project-state/capabilities` and use the `accounts` flags for registration, key management, bulk actions and holdings. Managed credentials and external Secret references are both supported.
+
+The [shared workflows](https://github.com/MainSequence-Markets/ms-markets-connectors/blob/v0.1.4/docs/implementation_tasks/0036_ms_markets_connectors.md#shared-workflows-in-the-012-development-series)
 in `ms-markets-connectors` handle bulk registration, holdings and allocation, incremental
 bar requests, portfolio creation and retirement, Job dispatch, and order replay checks.
 The provider binds those workflows to its authorized client, tables, trading calendar
 and valuation policies. This repository owns credential entry, encryption, native
 market rules, workflow declarations and every broker order submission or cancellation.
 
-Use `uv sync --locked` to install the tested stable release of `ms-markets-connectors` (0.1.3). Update the connector
+Use `uv sync --locked` to install the tested stable release of `ms-markets-connectors` (0.1.4). Update the connector
 package and both dependency files together. Reverting the application also requires its
 matching lockfile. No new table migration or change to a Job path is required.
 
@@ -21,7 +23,7 @@ Registration and holdings sync record a dated holdings set even when both cash a
 are zero. The latest view then shows an empty account. An incomplete report fails the
 operation and leaves the previous observation intact.
 
-The [shared connector suite](https://github.com/MainSequence-Markets/ms-markets-connectors/tree/v0.1.3/conformance) checks request identity, HTTP and MCP behavior,
+The [shared connector suite](https://github.com/MainSequence-Markets/ms-markets-connectors/tree/v0.1.4/conformance) checks request identity, HTTP and MCP behavior,
 Job dispatch and portfolio workflows against each installed provider. Keep tests here for
 Alpaca decisions such as stock sessions, external Secret imports and 252-day annualization,
 as well as migrations, workflow declarations and the venue adapter. From this checkout,

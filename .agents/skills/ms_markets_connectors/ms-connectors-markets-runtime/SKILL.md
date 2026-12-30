@@ -33,6 +33,27 @@ under `.agents/skills/`. The following checklist also works with just the connec
    migrations in a separate Job, add fields before requiring them and retire
    obsolete fields in a later revision.
 
+## Managed storage and authentication
+
+For private MetaTables storage, give the migration Job and readers access
+to the MetaTables branch in the selected Environment. Let the migration
+provider register an application-specific namespace and declare the owning
+branch's required role. Do not copy direct database credentials into the
+API. Other branches and people need separate grants. A migration workload
+and an API workload are distinct identities.
+
+A read followed by a remote write spans requests. Use a generation per
+binding. Guard the update by owner, account, active state and generation.
+Advance it in the same `MetaTable.execute_transaction` as the operation
+and fill writes. Use `GuardedStatement(..., expect_rows=1)` on the claim.
+A failed guard must roll back every statement. Test a stale generation,
+an ambiguous commit, recovery and revocation. Keep provider network calls
+outside the transaction.
+
+For a Production-only task use the
+[hosted release checks](../ms-connectors-operate-provider/references/production.md).
+Use the following staging procedure only when staging is in scope.
+
 ## Pin a staging target
 
 A local checkout can default to a production branch while the developer also

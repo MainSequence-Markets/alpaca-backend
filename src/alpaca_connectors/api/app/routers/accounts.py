@@ -21,9 +21,15 @@ from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException, Query
 from mainsequence_command_center import BulkActionPreflightResponse
+from ms_markets_connectors.contracts.account_management import (
+    AccountDeleted,
+    AccountDeletionReview,
+    AccountKeysRemoved,
+)
 from ms_markets_connectors.contracts.account_sync import (
     AccountSyncOperation as AccountSyncOperationResponse,
 )
+from ms_markets_connectors.contracts.explorer import AccountPage
 from ms_markets_connectors.contracts.resources import (
     AccountResponse,
     ResourceCollection,
@@ -40,7 +46,12 @@ from alpaca_connectors.account.ownership import AccountOwner
 
 from ..errors import api_http_error, bad_request, not_found
 from ..identity import acting_owner, acting_user_uid, caller_context_invalid
-from ..schemas import AccountRegistrationRequest, AccountUpdateRequest, BulkActionRequest
+from ..schemas import (
+    AccountRegistrationRequest,
+    AccountRegistrationReview,
+    AccountUpdateRequest,
+    BulkActionRequest,
+)
 from ..services.account_sync import sync_account
 from ..services.accounts import (
     accessible_account_registrations,
@@ -69,7 +80,7 @@ KEY_REQUEST_NOT_FOR_EXTERNAL = (
 )
 
 
-@router.get("", response_model=ResourceCollection)
+@router.get("", response_model=AccountPage)
 def accounts_list(
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -162,7 +173,11 @@ def accounts_discovery() -> ResourceDiscoveryResponse:
     )
 
 
-@router.post("/registration/preflight", response_model=dict[str, Any])
+@router.post(
+    "/registration/preflight",
+    response_model=AccountRegistrationReview,
+    response_model_exclude_unset=True,
+)
 def account_registration_preflight(
     request: AccountRegistrationRequest = Body(...),
 ) -> dict[str, Any]:
@@ -327,7 +342,7 @@ def account_update(
     return account
 
 
-@router.post("/{account_uid}/actions/remove-keys", response_model=dict[str, Any])
+@router.post("/{account_uid}/actions/remove-keys", response_model=AccountKeysRemoved)
 def account_remove_keys(account_uid: str) -> dict[str, Any]:
     """Clear the account's keys; the owner, the account and everything that belongs to it stay."""
     owner = acting_owner()
@@ -340,7 +355,7 @@ def account_remove_keys(account_uid: str) -> dict[str, Any]:
     return result
 
 
-@router.post("/{account_uid}/actions/delete/preflight", response_model=dict[str, Any])
+@router.post("/{account_uid}/actions/delete/preflight", response_model=AccountDeletionReview)
 def account_delete_preflight(account_uid: str) -> dict[str, Any]:
     """What deleting the account would delete, and what refuses it; nothing changes."""
     owner = acting_owner()
@@ -351,7 +366,7 @@ def account_delete_preflight(account_uid: str) -> dict[str, Any]:
         raise api_http_error(exc) from exc
 
 
-@router.delete("/{account_uid}", response_model=dict[str, Any])
+@router.delete("/{account_uid}", response_model=AccountDeleted)
 def account_delete(
     account_uid: str,
     confirm: str = Query(

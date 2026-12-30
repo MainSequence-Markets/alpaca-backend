@@ -32,6 +32,12 @@ Read the installed `ms_markets/assets/asset_model_extension` and
    contract size and unit, quote unit, settlement asset, margin asset, method,
    model and null expiry. Do not infer collateral from the display symbol or
    turn reported equity into a cash holding. Separate delisted and tradeable assets.
+   Check the trading calendar by stored UID and source. Resolve collateral and
+   the underlying index in the target Environment. A similarly named currency
+   registered for another venue may represent a different instrument. Never
+   reuse another Environment's UID pins. For limited rollouts disclose the
+   precise contract allowlist and reject complete reports containing unknown
+   nonzero positions before publishing any subset.
 
 ## Publish and verify
 

@@ -92,6 +92,15 @@ Never turn an unavailable report into a close. A read-only provider skips
 allocation even when a verified set exists. A workflow with targets should
 exercise sizing on the flat set under its own policy.
 
+Use a separate authorized Markets client to verify hosted sync. Match
+the saved operation against both the exact and latest set for an isolated
+account with no intervening writes. Where available, compare
+`GET /api/v1/account/{uid}/holdings/by-fund/` by `account_uid`,
+`source_account_holdings_set_uid` and `holdings_date`. A fresh flat test
+account must have empty `funds` and `residuals`. Revoke access and verify
+that both the saved operation and a new sync are inaccessible. See the
+[Production checks](../ms-connectors-operate-provider/references/production.md).
+
 On replay require the same UID. For older local-only results, require a
 fresh venue observation before claiming a published state. When a terminal
 write fails, reconcile by operation UID and saved request.

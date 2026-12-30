@@ -9,6 +9,11 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from ms_markets_connectors.contracts.account_management import (
+    AccountKeyRequest as AccountKeyRequestResponse,
+)
+from ms_markets_connectors.contracts.account_management import AccountKeyRequests
+
 from alpaca_connectors.account import environment_for_is_paper
 from alpaca_connectors.account.key_requests import (
     AccountKeyRequest,
@@ -18,8 +23,6 @@ from alpaca_connectors.account.key_requests import (
     get_own_account_key_request,
     list_pending_account_key_requests,
 )
-
-from ..schemas import AccountKeyRequestCollectionResponse, AccountKeyRequestResponse
 
 # Where the person enters the keys: the Alpaca site's Command Center link. A plain, non-secret
 # deployment setting; without it the Agent describes the site instead of linking to it.
@@ -93,8 +96,8 @@ def own_key_request(request_uid: str, *, requester_uid: str) -> AccountKeyReques
     )
 
 
-def list_own_pending_key_requests(requester_uid: str) -> AccountKeyRequestCollectionResponse:
-    return AccountKeyRequestCollectionResponse(
+def list_own_pending_key_requests(requester_uid: str) -> AccountKeyRequests:
+    return AccountKeyRequests(
         items=[
             key_request_response(request)
             for request in list_pending_account_key_requests(requester_uid)

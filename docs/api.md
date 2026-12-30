@@ -434,6 +434,18 @@ sync or parsing a message
   holds the portfolio's weights, and `message` says why it recorded none. Only a succeeded run
   has one; it is null for the others.
 
+## Account capabilities
+
+Read `accounts` from `GET /v1/project-state/capabilities` before displaying account actions.
+A missing switch means that action is unavailable. The API checks authorization on every call.
+Alpaca accepts either managed keys or external Secret references.
+
+Send only changed fields to `PATCH /v1/accounts/{account_uid}`. Use JSON booleans for
+`account_is_active` and omit unchanged fields, including credentials. Registration preflight
+returns `alpaca_asset_ids_to_register` and `unresolved_symbols`. Resolve any missing symbols
+before submitting. A completed registration key request includes the newly created `account_uid`.
+For history and latest holdings, repeat `asset_identifier` once per desired asset.
+
 ## Account Sync
 
 Every venue connector answers an application's request for an account's holdings the same way

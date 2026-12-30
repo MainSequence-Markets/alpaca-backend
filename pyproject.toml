@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "alpaca-connectors"
-version = "0.1.44"
+version = "0.1.45"
 readme = "README.md"
 license = "LicenseRef-PolyForm-Shield-1.0.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "ms-markets-connectors[fastapi,portfolios]>=0.1.3,<0.2",
+    "ms-markets-connectors[fastapi,portfolios]>=0.1.4,<0.2",
     "mainsequence-command-center[fastapi]>=0.1.0,<0.2",
     # Keep compatible ranges here and let uv.lock capture the reproducible environment.
     "ms-markets[portfolios]>=6.6.3",

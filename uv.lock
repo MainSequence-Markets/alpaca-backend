@@ -23,7 +23,7 @@ wheels = [
 
 [[package]]
 name = "alpaca-connectors"
-version = "0.1.44"
+version = "0.1.45"
 source = { editable = "." }
 dependencies = [
     { name = "alpaca-py" },
@@ -59,7 +59,7 @@ requires-dist = [
     { name = "mkdocs", specifier = ">=1.6.1" },
     { name = "mkdocs-material", specifier = ">=9.7.6" },
     { name = "ms-markets", extras = ["portfolios"], specifier = ">=6.6.3" },
-    { name = "ms-markets-connectors", extras = ["fastapi", "portfolios"], specifier = ">=0.1.3,<0.2" },
+    { name = "ms-markets-connectors", extras = ["fastapi", "portfolios"], specifier = ">=0.1.4,<0.2" },
     { name = "ms-tau-sdk", specifier = ">=3.0.11,<4" },
     { name = "uvicorn", specifier = ">=0.52.4,<0.53" },
 ]
@@ -1020,7 +1020,7 @@ portfolios = [
 
 [[package]]
 name = "ms-markets-connectors"
-version = "0.1.3"
+version = "0.1.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mainsequence" },
@@ -1028,9 +1028,9 @@ dependencies = [
     { name = "ms-markets" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/77/83/a68bc5a364c1985ff67dcfa27888c299b25527b47b87610834fae61b5fc3/ms_markets_connectors-0.1.3.tar.gz", hash = "sha256:087e20f93855c1574442bbca9b38450270f55828b9b1aabde68b60b136310372", size = 325965, upload-time = "2026-12-29T19:47:14.832Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c3/19/dd68480ff2422e8c896bddf2b680e55d66b524989c61a446c92d07a011ab/ms_markets_connectors-0.1.4.tar.gz", hash = "sha256:c9a006509a4b90f6ccb60c23e1200f4b3429331cbcdce25ab0bdcd19e7decc01", size = 337687, upload-time = "2026-12-30T17:29:41.816Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4a/fc/c5c0a13f3f6112ec6a94e9d0a5ed34866ba1004656fd70a34dcc19de1893/ms_markets_connectors-0.1.3-py3-none-any.whl", hash = "sha256:af390df3bd26c9c6978bc82e24498514cce239137171823b24db9955baad4286", size = 227672, upload-time = "2026-12-29T19:47:13.587Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/ec/9bf9e90b35ed5a7e3ad112e0b6f506373369d77794d4967ff05e97524b68/ms_markets_connectors-0.1.4-py3-none-any.whl", hash = "sha256:a6a936184ea7ff9f98cf7c906cdb9a440cb5433792190514d9c069595cd5cf4e", size = 236887, upload-time = "2026-12-30T17:29:40.349Z" },
 ]
 
 [package.optional-dependencies]

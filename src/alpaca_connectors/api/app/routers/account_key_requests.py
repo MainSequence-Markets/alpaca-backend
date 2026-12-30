@@ -8,10 +8,13 @@ list, read, and cancel the acting user's own requests; the keys themselves are s
 from __future__ import annotations
 
 from fastapi import APIRouter, Response
+from ms_markets_connectors.contracts.account_management import (
+    AccountKeyRequest as AccountKeyRequestResponse,
+)
+from ms_markets_connectors.contracts.account_management import AccountKeyRequests
 
 from ..errors import api_http_error
 from ..identity import acting_user_uid
-from ..schemas import AccountKeyRequestCollectionResponse, AccountKeyRequestResponse
 from ..services.account_key_requests import (
     cancel_own_key_request,
     list_own_pending_key_requests,
@@ -22,8 +25,8 @@ from ..services.account_key_requests import (
 router = APIRouter(prefix="/v1/accounts/key-requests", tags=["Accounts"])
 
 
-@router.get("", response_model=AccountKeyRequestCollectionResponse)
-def account_key_requests_list(response: Response) -> AccountKeyRequestCollectionResponse:
+@router.get("", response_model=AccountKeyRequests)
+def account_key_requests_list(response: Response) -> AccountKeyRequests:
     """The acting user's pending, unexpired key requests, newest first."""
     response.headers["Cache-Control"] = "no-store"
     requester_uid = acting_user_uid()

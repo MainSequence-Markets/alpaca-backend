@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, Query
 from mainsequence_command_center import BulkActionPreflightResponse
+from ms_markets_connectors.contracts.explorer import HoldingsPage
 from ms_markets_connectors.contracts.resources import (
     HoldingsCaptureRequest,
     HoldingsCaptureResponse,
@@ -37,7 +38,7 @@ router = APIRouter(
 )
 
 
-@router.get("", response_model=ResourceCollection)
+@router.get("", response_model=HoldingsPage)
 def holdings_list(
     account_uid: str,
     limit: int = Query(default=25, ge=1, le=250),
@@ -91,7 +92,7 @@ def holdings_discovery(account_uid: str) -> ResourceDiscoveryResponse:
     return _holdings_discovery(latest=False)
 
 
-@router.get("/latest", response_model=ResourceCollection)
+@router.get("/latest", response_model=HoldingsPage)
 def holdings_latest_list(
     account_uid: str,
     limit: int = Query(default=25, ge=1, le=250),

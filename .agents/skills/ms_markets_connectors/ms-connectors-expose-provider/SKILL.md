@@ -21,7 +21,11 @@ submodules, and generic HTTP errors from `mainsequence_command_center.fastapi`.
   once. Reuse an existing installation. Obtain the verified requester when present,
   otherwise the caller, through `mainsequence.client.User`. Apply the provider's
   access policy. Never derive an owner from body fields or unverified headers.
-- Return `contracts.resources.CapabilityCatalogResponse` from
+- For account explorers return `contracts.explorer.ExplorerCatalog` with explicit
+  `AccountCapabilities` for the current release. Enable key requests and bulk
+  actions only where implemented. Validate the OpenAPI document and actual
+  account and holdings pages with the TypeScript companion.
+- Other connectors can return `contracts.resources.CapabilityCatalogResponse` from
   `GET /v1/project-state/capabilities`. Derive features from the same summaries.
   Use `partial` for limited behavior. `Provider.capabilities()` is not this response.
   A capability flag grants no access. For collections use `fastapi.resources`
@@ -93,7 +97,14 @@ reviewed baseline. The packaged `assert_surface` fixtures cover only the origina
 two providers. For HTTP alone compare OpenAPI methods and paths directly. Also
 verify response schemas and behavior, which the surface snapshot cannot prove.
 
-For any installed reader import `assert_reader_surface` and
+On a hosted release verify identity separately at the inbound and downstream
+boundaries. Call the release with the SDK. Check that the verified owner can
+read their operation and that the workload can access Markets and the private
+ledger under its own grants. Readiness should exercise both dependencies.
+Test unbound and revoked lookups. A successful signed-in local SDK call
+cannot establish the workload's authorization.
+
+When the installed version supplies them, import `assert_reader_surface` and
 `assert_reader_readback` from `ms_markets_connectors.testing.reader`.
 Pass the app and an explicit `additional={("GET", "/v1/...")}` allowlist to
 the first. After a successful capture, call the second with the owner,
