@@ -45,6 +45,9 @@ PHYSICAL_TABLES = {
         "alpaca_connectors__portfolio_configuration",
         "AlpacaPortfolioConfiguration",
     ),
+    "SignalDefinitionTable": ("alpaca_connectors__signal_definition", "AlpacaSignalDefinition"),
+    "SignalAssetTable": ("alpaca_connectors__signal_asset", "SignalAsset"),
+    "EndedPortfolioTable": ("alpaca_connectors__ended_portfolio", "AlpacaEndedPortfolio"),
 }
 
 

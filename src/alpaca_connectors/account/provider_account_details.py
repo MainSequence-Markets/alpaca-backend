@@ -40,9 +40,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
 from alpaca_connectors.base import ProjectBase
-from alpaca_connectors.metatables import AlpacaMarketsMetaTableMixin, ProjectStorageNameMixin
+from alpaca_connectors.metatables import PROJECT_TABLE_APP, AlpacaMarketsMetaTableMixin
 from alpaca_connectors.settings import CREDENTIAL_SECRET_NAME, PROJECT_NAMESPACE_SLUG
-from metatables import EncryptedString
+from metatables import EncryptedString, schema_table_name
 
 # Money precision. Alpaca returns money as strings to preserve precision; store as Numeric.
 _MONEY = Numeric(38, 12)
@@ -151,7 +151,7 @@ def _account_uid_pk_fk() -> Mapped[uuid.UUID]:
     )
 
 
-class ProviderAccountDetails(ProjectStorageNameMixin, AlpacaMarketsMetaTableMixin, ProjectBase):
+class ProviderAccountDetails(AlpacaMarketsMetaTableMixin, ProjectBase):
     """This connector's provider account sidecar (ms-markets ADR 0047; ADR 0028, decision 7).
 
     Alpaca account metadata, current financials, the owner and the encrypted keys, one row per
@@ -160,7 +160,7 @@ class ProviderAccountDetails(ProjectStorageNameMixin, AlpacaMarketsMetaTableMixi
     value decrypts only in the table and column it was written to (ADR 0028, open question 1).
     """
 
-    __project_storage_concept__ = "acct_alpaca"
+    __tablename__ = schema_table_name(PROJECT_TABLE_APP, "acct_alpaca")
     __metatable_identifier__ = "AlpacaAccountDetails"
     __metatable_description__ = (
         "One row per Alpaca brokerage account registered in Main Sequence. Current status, "

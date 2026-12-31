@@ -38,11 +38,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
 from alpaca_connectors.base import ProjectBase
-from alpaca_connectors.metatables import (
-    PROJECT_TABLE_APP,
-    AlpacaMarketsMetaTableMixin,
-    ProjectStorageNameMixin,
-)
+from alpaca_connectors.metatables import PROJECT_TABLE_APP, AlpacaMarketsMetaTableMixin
 from alpaca_connectors.provider_identity import VENUE
 from metatables import schema_table_name
 
@@ -60,11 +56,7 @@ def utc_now() -> dt.datetime:
     return dt.datetime.now(UTC).replace(microsecond=0)
 
 
-class AlpacaBarsConfigurationTable(
-    ProjectStorageNameMixin,
-    AlpacaMarketsMetaTableMixin,
-    ProjectBase,
-):
+class AlpacaBarsConfigurationTable(AlpacaMarketsMetaTableMixin, ProjectBase):
     """One stock-bar update configuration with exactly one parent (ADR 0028, decision 4).
 
     A bars feed names its account, whose keys fetch its explicit assets or the account's
@@ -74,7 +66,7 @@ class AlpacaBarsConfigurationTable(
     account.
     """
 
-    __project_storage_concept__ = "bars_configuration"
+    __tablename__ = schema_table_name(PROJECT_TABLE_APP, "bars_configuration")
     __markets_base_identifier__ = "AlpacaBarsConfiguration"
     __metatable_description__ = (
         "One row per stored stock price-update configuration. Saved settings for downloading "
@@ -243,14 +235,10 @@ class AlpacaBarsConfigurationTable(
     )
 
 
-class AlpacaBarsConfigurationAssetTable(
-    ProjectStorageNameMixin,
-    AlpacaMarketsMetaTableMixin,
-    ProjectBase,
-):
+class AlpacaBarsConfigurationAssetTable(AlpacaMarketsMetaTableMixin, ProjectBase):
     """Explicit Asset membership for configurations whose source is ``assets``."""
 
-    __project_storage_concept__ = "bars_configuration_asset"
+    __tablename__ = schema_table_name(PROJECT_TABLE_APP, "bars_configuration_asset")
     __markets_base_identifier__ = "AlpacaBarsConfigurationAsset"
     __metatable_description__ = (
         "One row per asset per stock price-update configuration. The explicit list of US stocks "

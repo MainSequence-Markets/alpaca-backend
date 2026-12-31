@@ -59,8 +59,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
 from alpaca_connectors.base import ProjectBase
-from alpaca_connectors.metatables import AlpacaMarketsMetaTableMixin, ProjectStorageNameMixin
+from alpaca_connectors.metatables import PROJECT_TABLE_APP, AlpacaMarketsMetaTableMixin
 from alpaca_connectors.portfolios.signal_definitions import SignalDefinitionTable
+from metatables import schema_table_name
 
 # calendar_event_signal rebalances at the configured calendar events; immediate_signal at each
 # signal observation. Both trade at the next observed price while the calendar's market is open
@@ -75,14 +76,10 @@ def utc_now() -> dt.datetime:
     return dt.datetime.now(UTC).replace(microsecond=0)
 
 
-class PortfolioRebalanceConfigurationTable(
-    ProjectStorageNameMixin,
-    AlpacaMarketsMetaTableMixin,
-    ProjectBase,
-):
+class PortfolioRebalanceConfigurationTable(AlpacaMarketsMetaTableMixin, ProjectBase):
     """Reusable configuration for converting signal weights into executed weights."""
 
-    __project_storage_concept__ = "portfolio_rebalance_configuration"
+    __tablename__ = schema_table_name(PROJECT_TABLE_APP, "portfolio_rebalance_configuration")
     __markets_base_identifier__ = "PortfolioRebalanceConfiguration"
     __metatable_description__ = (
         "One row per portfolio rebalance rule. When an analytical portfolio trades to its "
@@ -253,11 +250,7 @@ class PortfolioRebalanceConfigurationTable(
     )
 
 
-class AlpacaPortfolioConfigurationTable(
-    ProjectStorageNameMixin,
-    AlpacaMarketsMetaTableMixin,
-    ProjectBase,
-):
+class AlpacaPortfolioConfigurationTable(AlpacaMarketsMetaTableMixin, ProjectBase):
     """One analytical portfolio of one account, following one of its account's signals.
 
     The account (ADR 0028, decision 3) and the signal definition it follows (decision 5) are
@@ -266,7 +259,7 @@ class AlpacaPortfolioConfigurationTable(
     not adopted and works as before: it follows its own signal and runs on the bars feed it names.
     """
 
-    __project_storage_concept__ = "portfolio_configuration"
+    __tablename__ = schema_table_name(PROJECT_TABLE_APP, "portfolio_configuration")
     __markets_base_identifier__ = "AlpacaPortfolioConfiguration"
     __metatable_description__ = (
         "One row per analytical portfolio valued with Alpaca stock prices and built from the "
@@ -524,7 +517,7 @@ class AlpacaPortfolioConfigurationTable(
     )
 
 
-class EndedPortfolioTable(ProjectStorageNameMixin, AlpacaMarketsMetaTableMixin, ProjectBase):
+class EndedPortfolioTable(AlpacaMarketsMetaTableMixin, ProjectBase):
     """A deleted portfolio whose retired ``Portfolio`` or signal ms-markets still keeps.
 
     No key names the account, so the record never blocks ms-markets' account delete; the
@@ -532,7 +525,7 @@ class EndedPortfolioTable(ProjectStorageNameMixin, AlpacaMarketsMetaTableMixin, 
     question 2).
     """
 
-    __project_storage_concept__ = "ended_portfolio"
+    __tablename__ = schema_table_name(PROJECT_TABLE_APP, "ended_portfolio")
     __markets_base_identifier__ = "AlpacaEndedPortfolio"
     __metatable_description__ = (
         "One row per deleted Alpaca portfolio whose retired Main Sequence portfolio, or whose "

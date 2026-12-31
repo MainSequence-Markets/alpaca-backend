@@ -21,8 +21,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
 from alpaca_connectors.base import ProjectBase
-from alpaca_connectors.metatables import AlpacaMarketsMetaTableMixin, ProjectStorageNameMixin
+from alpaca_connectors.metatables import PROJECT_TABLE_APP, AlpacaMarketsMetaTableMixin
 from alpaca_connectors.provider_identity import VENUE
+from metatables import schema_table_name
 
 ALPACA_IDENTIFIER_PREFIX = "ALPACA::"
 
@@ -85,14 +86,10 @@ def trading_calendar_from_alpaca_class(asset_class: str) -> str:
         ) from exc
 
 
-class AlpacaAssetDetailsTable(
-    ProjectStorageNameMixin,
-    AlpacaMarketsMetaTableMixin,
-    ProjectBase,
-):
+class AlpacaAssetDetailsTable(AlpacaMarketsMetaTableMixin, ProjectBase):
     """Required Alpaca provider details, one row per connector-owned Asset."""
 
-    __project_storage_concept__ = "asset_alpaca"
+    __tablename__ = schema_table_name(PROJECT_TABLE_APP, "asset_alpaca")
     __markets_base_identifier__ = "AlpacaAssetDetails"
     __metatable_description__ = (
         "One row per asset registered from Alpaca. Security reference data for US stocks and "

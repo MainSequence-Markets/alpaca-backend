@@ -17,9 +17,7 @@ Use:
 - ``AlpacaMarketsTimeIndexMetaTableMixin`` for storage-first time-indexed DataNode storage classes.
 The models themselves are declared on ``alpaca_connectors.base.ProjectBase``.
 
-- ``ProjectStorageNameMixin`` (optional, placed *before* the Markets mixin in the base list) to give
-  a short explicit physical ``__tablename__`` from ``__project_storage_concept__`` instead of the
-  SDK's namespaced-identifier-derived name.
+Models declare their physical names with ``__tablename__ = schema_table_name(PROJECT_TABLE_APP, ...)``.
 """
 
 from __future__ import annotations
@@ -27,10 +25,8 @@ from __future__ import annotations
 from typing import ClassVar
 
 from msm.base import MarketsMetaTableMixin, MarketsTimeIndexMetaTableMixin
-from sqlalchemy.orm import declared_attr
 
 from alpaca_connectors.settings import PROJECT_NAMESPACE, PROJECT_NAMESPACE_SLUG
-from metatables import schema_table_name
 
 # Physical-table app segment for this project's MetaTables.
 PROJECT_TABLE_APP = PROJECT_NAMESPACE_SLUG
@@ -52,28 +48,9 @@ class AlpacaMarketsTimeIndexMetaTableMixin(MarketsTimeIndexMetaTableMixin):
     __markets_storage_app__: ClassVar[str] = PROJECT_TABLE_APP
 
 
-class ProjectStorageNameMixin:
-    """Override the physical ``__tablename__`` with a short explicit concept name.
-
-    Placed *before* the Markets mixin in the base class list so it wins MRO. Leaves logical
-    ``__metatable_identifier__`` (catalog identity) untouched.
-    """
-
-    __project_storage_concept__: ClassVar[str]
-
-    @declared_attr.directive
-    def __tablename__(cls) -> str:  # noqa: N805 - SQLAlchemy declared_attr receives the class
-        concept = cls.__project_storage_concept__
-        cadence = getattr(cls, "__cadence__", None)
-        if cadence:
-            concept = f"{concept}_{cadence}"
-        return schema_table_name(PROJECT_TABLE_APP, concept)
-
-
 __all__ = [
     "PROJECT_NAMESPACE",
     "PROJECT_TABLE_APP",
     "AlpacaMarketsMetaTableMixin",
     "AlpacaMarketsTimeIndexMetaTableMixin",
-    "ProjectStorageNameMixin",
 ]

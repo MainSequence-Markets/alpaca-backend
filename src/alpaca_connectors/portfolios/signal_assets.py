@@ -22,7 +22,8 @@ from sqlalchemy import DateTime, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from alpaca_connectors.base import ProjectBase
-from alpaca_connectors.metatables import AlpacaMarketsMetaTableMixin, ProjectStorageNameMixin
+from alpaca_connectors.metatables import PROJECT_TABLE_APP, AlpacaMarketsMetaTableMixin
+from metatables import schema_table_name
 
 UTC = dt.timezone.utc
 
@@ -31,10 +32,10 @@ def utc_now() -> dt.datetime:
     return dt.datetime.now(UTC).replace(microsecond=0)
 
 
-class SignalAssetTable(ProjectStorageNameMixin, AlpacaMarketsMetaTableMixin, ProjectBase):
+class SignalAssetTable(AlpacaMarketsMetaTableMixin, ProjectBase):
     """One row per signal and asset the signal has ever published."""
 
-    __project_storage_concept__ = "signal_asset"
+    __tablename__ = schema_table_name(PROJECT_TABLE_APP, "signal_asset")
     __markets_base_identifier__ = "SignalAsset"
     __metatable_description__ = (
         "One row per weight signal and asset it has ever published. Which US stocks and "

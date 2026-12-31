@@ -35,7 +35,8 @@ from sqlalchemy.types import Uuid
 
 from alpaca_connectors.account import ALPACA_ENVIRONMENTS
 from alpaca_connectors.base import ProjectBase
-from alpaca_connectors.metatables import AlpacaMarketsMetaTableMixin, ProjectStorageNameMixin
+from alpaca_connectors.metatables import PROJECT_TABLE_APP, AlpacaMarketsMetaTableMixin
+from metatables import schema_table_name
 
 UTC = dt.timezone.utc
 # How long the person has to enter the keys on the site.
@@ -45,10 +46,10 @@ def utc_now() -> dt.datetime:
     return dt.datetime.now(UTC).replace(microsecond=0)
 
 
-class AccountKeyRequestTable(ProjectStorageNameMixin, AlpacaMarketsMetaTableMixin, ProjectBase):
+class AccountKeyRequestTable(AlpacaMarketsMetaTableMixin, ProjectBase):
     """One request for one person to enter Alpaca keys for a new or an existing account."""
 
-    __project_storage_concept__ = "account_key_request"
+    __tablename__ = schema_table_name(PROJECT_TABLE_APP, "account_key_request")
     __markets_base_identifier__ = "AccountKeyRequest"
     __metatable_description__ = (
         "One row per request for a person to enter Alpaca API keys on the Alpaca Connectors "

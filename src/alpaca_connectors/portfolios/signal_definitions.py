@@ -41,7 +41,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
 from alpaca_connectors.base import ProjectBase
-from alpaca_connectors.metatables import AlpacaMarketsMetaTableMixin, ProjectStorageNameMixin
+from alpaca_connectors.metatables import PROJECT_TABLE_APP, AlpacaMarketsMetaTableMixin
+from metatables import schema_table_name
 
 UTC = dt.timezone.utc
 
@@ -50,10 +51,10 @@ def utc_now() -> dt.datetime:
     return dt.datetime.now(UTC).replace(microsecond=0)
 
 
-class SignalDefinitionTable(ProjectStorageNameMixin, AlpacaMarketsMetaTableMixin, ProjectBase):
+class SignalDefinitionTable(AlpacaMarketsMetaTableMixin, ProjectBase):
     """One signal an account's application provides weights for (ADR 0028, decision 5)."""
 
-    __project_storage_concept__ = "signal_definition"
+    __tablename__ = schema_table_name(PROJECT_TABLE_APP, "signal_definition")
     __markets_base_identifier__ = "AlpacaSignalDefinition"
     __metatable_description__ = (
         "One row per weights signal an application provides for one registered Alpaca account. "

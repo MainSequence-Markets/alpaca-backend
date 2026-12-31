@@ -34,7 +34,8 @@ from sqlalchemy.types import Uuid
 
 from alpaca_connectors.account.ownership import AccountOwner
 from alpaca_connectors.base import ProjectBase
-from alpaca_connectors.metatables import AlpacaMarketsMetaTableMixin, ProjectStorageNameMixin
+from alpaca_connectors.metatables import PROJECT_TABLE_APP, AlpacaMarketsMetaTableMixin
+from metatables import schema_table_name
 
 ACCOUNT_SYNC_STEPS: tuple[tuple[str, str], ...] = (
     (CAPTURE_STEP, "Read the Alpaca account and publish its holdings"),
@@ -50,14 +51,10 @@ def utc_now() -> dt.datetime:
     return dt.datetime.now(UTC).replace(microsecond=0)
 
 
-class AccountSyncOperationTable(
-    ProjectStorageNameMixin,
-    AlpacaMarketsMetaTableMixin,
-    ProjectBase,
-):
+class AccountSyncOperationTable(AlpacaMarketsMetaTableMixin, ProjectBase):
     """One durable record of one account sync."""
 
-    __project_storage_concept__ = "account_sync_operation"
+    __tablename__ = schema_table_name(PROJECT_TABLE_APP, "account_sync_operation")
     __markets_base_identifier__ = "AccountSyncOperation"
     __metatable_description__ = (
         "One row per account sync. An application asked the Alpaca Connectors API to read an "
